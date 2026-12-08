@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Coffee, History, PlusCircle, Settings, Wrench } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Coffee, History, PlusCircle, Settings, Wrench, Zap } from 'lucide-react';
+import { computeCaffeineSnapshot } from './utils/caffeineMath';
 import { DEFAULT_GRINDER, DEFAULT_MACHINE } from './data/equipmentCatalog';
 import { createSeedData } from './data/seedData';
 import {
@@ -83,6 +84,7 @@ export function App() {
   const [addBeanSignal, setAddBeanSignal] = useState(0);
 
   const t = TRANSLATIONS[lang];
+  const liveCaffeine = useMemo(() => computeCaffeineSnapshot(shots, beans), [shots, beans]);
 
   // Hydrate from IndexedDB, then pull newer state from local LAN sync if available
   useEffect(() => {
@@ -312,21 +314,45 @@ export function App() {
           </span>
         </div>
 
-        {/* Compact EN / TR Quick Toggle */}
-        <button
-          type="button"
-          onClick={() => setLang(lang === 'en' ? 'tr' : 'en')}
-          title={t.settings.language}
-          aria-label="Toggle language EN/TR"
-          className="px-3 min-h-9 rounded-xl text-xs font-extrabold uppercase border cursor-pointer shrink-0 active:scale-95 transition-transform"
-          style={{
-            backgroundColor: 'var(--surface)',
-            borderColor: 'var(--border)',
-            color: 'var(--text)',
-          }}
-        >
-          {lang === 'en' ? 'EN / TR' : 'TR / EN'}
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {liveCaffeine.currentMg > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('history');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              title={t.caffeine.title}
+              className="px-2.5 min-h-9 rounded-xl text-xs font-extrabold tabular-nums border inline-flex items-center gap-1 cursor-pointer active:scale-95 transition-transform"
+              style={{
+                backgroundColor:
+                  liveCaffeine.status === 'high' ? 'var(--danger-soft)' : 'var(--success-soft)',
+                borderColor:
+                  liveCaffeine.status === 'high' ? 'var(--danger)' : 'var(--success)',
+                color: liveCaffeine.status === 'high' ? 'var(--danger)' : 'var(--success)',
+              }}
+            >
+              <Zap className="w-3 h-3 fill-current" />
+              {liveCaffeine.currentMg}mg
+            </button>
+          )}
+
+          {/* Compact EN / TR Quick Toggle */}
+          <button
+            type="button"
+            onClick={() => setLang(lang === 'en' ? 'tr' : 'en')}
+            title={t.settings.language}
+            aria-label="Toggle language EN/TR"
+            className="px-3 min-h-9 rounded-xl text-xs font-extrabold uppercase border cursor-pointer shrink-0 active:scale-95 transition-transform"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+              color: 'var(--text)',
+            }}
+          >
+            {lang === 'en' ? 'EN / TR' : 'TR / EN'}
+          </button>
+        </div>
       </header>
 
       {/* Main Content Area */}

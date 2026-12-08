@@ -193,6 +193,31 @@ export interface Translations {
     allCleared: string;
     offlineBadge: string;
   };
+  caffeine: {
+    title: string;
+    sleepSafe: string;
+    safeNow: string;
+    under50By: (time: string) => string;
+    halfLife: string;
+    peak: (mg: number) => string;
+    dailyLimit: (limit: number) => string;
+    shotsToday: (n: number) => string;
+    historyBtn: string;
+    heatmapTitle: string;
+    last16Weeks: string;
+    today: string;
+    avgDay: string;
+    peakLabel: string;
+    less: string;
+    more: string;
+    statuses: {
+      clear: string;
+      warming: string;
+      zone: string;
+      caffeinated: string;
+      high: string;
+    };
+  };
   enums: {
     roast: Record<RoastLevel, string>;
     basket: Record<BasketType, string>;
@@ -388,6 +413,31 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       sampleLoaded: 'Sample data loaded!',
       allCleared: 'All local data cleared.',
       offlineBadge: '100% Offline • Stored locally in IndexedDB',
+    },
+    caffeine: {
+      title: 'Caffeine',
+      sleepSafe: 'Sleep Safe',
+      safeNow: 'Sleep safe now',
+      under50By: (time) => `under 50 mg by ${time}`,
+      halfLife: '5hr half-life',
+      peak: (mg) => `Peak ${mg} mg`,
+      dailyLimit: (limit) => `${limit} mg limit`,
+      shotsToday: (n) => (n === 1 ? '1 shot today' : `${n} shots today`),
+      historyBtn: '16-Week History',
+      heatmapTitle: 'Daily Caffeine',
+      last16Weeks: 'Last 16 weeks',
+      today: 'Today',
+      avgDay: 'Avg / Day',
+      peakLabel: 'Peak',
+      less: 'Less',
+      more: 'More',
+      statuses: {
+        clear: 'Clear / Decaf',
+        warming: 'Just warming up',
+        zone: 'In the zone',
+        caffeinated: 'Fully caffeinated',
+        high: 'Near daily limit',
+      },
     },
     enums: {
       roast: {
@@ -606,6 +656,31 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       sampleLoaded: 'Örnek veriler yüklendi!',
       allCleared: 'Tüm yerel veriler temizlendi.',
       offlineBadge: '%100 Çevrimdışı • Cihazda IndexedDB ile saklanır',
+    },
+    caffeine: {
+      title: 'Kafein',
+      sleepSafe: 'Uyku Güvenli',
+      safeNow: 'Uyku için uygun',
+      under50By: (time) => `${time} itibarıyla 50 mg altı`,
+      halfLife: '5 saat yarılanma',
+      peak: (mg) => `Zirve ${mg} mg`,
+      dailyLimit: (limit) => `${limit} mg limit`,
+      shotsToday: (n) => `Bugün ${n} shot`,
+      historyBtn: '16 Haftalık Geçmiş',
+      heatmapTitle: 'Günlük Kafein',
+      last16Weeks: 'Son 16 hafta',
+      today: 'Bugün',
+      avgDay: 'Günlük Ort.',
+      peakLabel: 'Zirve',
+      less: 'Az',
+      more: 'Çok',
+      statuses: {
+        clear: 'Temiz / Decaf',
+        warming: 'Yeni başlıyor',
+        zone: 'İdeal düzeyde',
+        caffeinated: 'Tam kafeinli',
+        high: 'Günlük limite yakın',
+      },
     },
     enums: {
       roast: {

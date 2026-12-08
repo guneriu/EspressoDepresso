@@ -16,6 +16,7 @@ import type { Bean, EquipmentSetup, Language, Shot } from '../types';
 import type { Translations } from '../i18n/translations';
 import { calcFlowRate, calcRatio, formatDateTime } from '../utils/coffeeMath';
 import { getDialInAdvice } from '../utils/dialInCoach';
+import { CaffeineCard } from './CaffeineTracker';
 
 interface HistoryViewProps {
   shots: Shot[];
@@ -61,6 +62,9 @@ export function HistoryView({
 
   return (
     <div className="space-y-3.5 pb-6">
+      {/* Live Caffeine Decay & Sleep-Safe Tracker */}
+      <CaffeineCard shots={shots} beans={beans} t={t} lang={lang} />
+
       {beans.length > 0 && (
         <select
           value={beanFilter}
