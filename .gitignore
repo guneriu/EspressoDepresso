@@ -8,3 +8,5 @@ dist/
 .gemini/
 .pi/
 .impeccable/
+.puckyeah-data.json
+.puckyeah-data.json.tmp

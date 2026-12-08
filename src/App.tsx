@@ -11,6 +11,7 @@ import {
   saveEquipment,
   saveShot,
 } from './db/indexedDb';
+import { pushCurrentDataToLocalSync, syncWithLocalServer } from './db/localSync';
 import { TRANSLATIONS } from './i18n/translations';
 import type {
   ActiveTab,
@@ -83,14 +84,41 @@ export function App() {
 
   const t = TRANSLATIONS[lang];
 
-  // Hydrate from IndexedDB
+  // Hydrate from IndexedDB, then pull newer state from local LAN sync if available
   useEffect(() => {
-    loadAllData().then((data) => {
+    let active = true;
+    (async () => {
+      await syncWithLocalServer();
+      const data = await loadAllData();
+      if (!active) return;
       setEquipment(data.equipment);
       setBeans(data.beans);
       setShots(data.shots);
       setHydrated(true);
-    });
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Re-sync when returning to tab or waking phone
+  useEffect(() => {
+    const handleResume = async () => {
+      if (document.visibilityState === 'hidden') return;
+      const updated = await syncWithLocalServer();
+      if (updated) {
+        const data = await loadAllData();
+        setEquipment(data.equipment);
+        setBeans(data.beans);
+        setShots(data.shots);
+      }
+    };
+    window.addEventListener('focus', handleResume);
+    document.addEventListener('visibilitychange', handleResume);
+    return () => {
+      window.removeEventListener('focus', handleResume);
+      document.removeEventListener('visibilitychange', handleResume);
+    };
   }, []);
 
   // Sync <html lang> and localStorage
@@ -122,11 +150,14 @@ export function App() {
     return () => window.removeEventListener('storage', handleStorage);
   }, []);
 
-  const refreshAll = async () => {
+  const refreshAll = async (pushToLan = false) => {
     const data = await loadAllData();
     setEquipment(data.equipment);
     setBeans(data.beans);
     setShots(data.shots);
+    if (pushToLan) {
+      void pushCurrentDataToLocalSync();
+    }
   };
 
   const handleOnboardingComplete = async (setup: EquipmentSetup, includeSample: boolean) => {
@@ -140,7 +171,7 @@ export function App() {
     } else {
       await saveEquipment(setup);
     }
-    await refreshAll();
+    await refreshAll(true);
   };
 
   const handleSaveShot = async (shot: Shot) => {
@@ -154,27 +185,28 @@ export function App() {
       };
       await saveBean(updatedBean);
     }
-    await refreshAll();
+    await refreshAll(true);
   };
 
   const handleDeleteShot = async (shotId: string) => {
     await deleteShot(shotId);
-    await refreshAll();
+    await refreshAll(true);
   };
 
   const handleSaveBean = async (bean: Bean) => {
     await saveBean(bean);
-    await refreshAll();
+    await refreshAll(true);
   };
 
   const handleDeleteBean = async (beanId: string) => {
     await deleteBeanAndShots(beanId);
-    await refreshAll();
+    await refreshAll(true);
   };
 
   const handleSaveEquipment = async (setup: EquipmentSetup) => {
     await saveEquipment(setup);
     setEquipment(setup);
+    void pushCurrentDataToLocalSync();
   };
 
   const handleRepeatShot = (shot: Shot) => {
@@ -206,13 +238,13 @@ export function App() {
       beans: payload.beans,
       shots: payload.shots,
     });
-    await refreshAll();
+    await refreshAll(true);
   };
 
   const handleLoadSampleData = async () => {
     const seed = createSeedData();
     await replaceAllData(seed);
-    await refreshAll();
+    await refreshAll(true);
   };
 
   const handleClearAllData = async () => {
@@ -228,7 +260,7 @@ export function App() {
       shots: [],
     });
     setSelectedBeanId(null);
-    await refreshAll();
+    await refreshAll(true);
   };
 
   if (!hydrated) {
