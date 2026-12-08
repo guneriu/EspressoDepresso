@@ -1,0 +1,521 @@
+import type { Bean, EquipmentSetup, Language, Shot } from '../types';
+import { calcRatioNumber } from './coffeeMath';
+
+export interface CoachAdvice {
+  headline: string;
+  suggestion: string;
+  severity: 'good' | 'adjust' | 'warning';
+}
+
+const clamp = (val: number, min: number, max: number) => Math.min(max, Math.max(min, val));
+
+function formatGrind(val: number, stepSize: number): string {
+  const decimals = stepSize < 0.2 ? 2 : stepSize < 1 ? 1 : 0;
+  return val.toFixed(decimals);
+}
+
+function formatDeltaGrind(delta: number, stepSize: number): string {
+  const decimals = stepSize < 0.2 ? 2 : stepSize < 1 ? 1 : 0;
+  const sign = delta > 0 ? '+' : '';
+  return `${sign}${delta.toFixed(decimals)}`;
+}
+
+function daysBetween(olderIso: string, newerIso: string): number {
+  const a = new Date(olderIso).getTime();
+  const b = new Date(newerIso).getTime();
+  if (Number.isNaN(a) || Number.isNaN(b)) return 0;
+  return Math.max(0, Math.floor((b - a) / (1000 * 60 * 60 * 24)));
+}
+
+function computeTargetTotalTime(shot: Shot, bean: Bean | undefined): number {
+  const ratio = calcRatioNumber(shot.doseG, shot.yieldG) || 2.0;
+  const isDark = bean?.roastLevel === 'dark' || bean?.roastLevel === 'medium-dark';
+  const isLight = bean?.roastLevel === 'light';
+  const hasRobusta = Boolean(bean?.blendNote && /robusta/i.test(bean.blendNote));
+
+  const targetPressMid = isDark || hasRobusta ? 20 : isLight ? 23 : 22;
+  const expectedYieldFactor = clamp(ratio / 2.0, 0.7, 1.4);
+  return shot.preInfusionS + targetPressMid * expectedYieldFactor;
+}
+
+function isSuspectedChannel(shot: Shot, targetTotalMid: number): boolean {
+  const validDrip = shot.firstDripS > 0 && shot.firstDripS <= shot.totalTimeS;
+  const earlyDrip =
+    validDrip &&
+    (shot.firstDripS <= 4 || (shot.preInfusionS >= 4 && shot.firstDripS < shot.preInfusionS));
+  const earlyDripChannel =
+    earlyDrip &&
+    (shot.totalTimeS >= targetTotalMid - 3 || shot.tags.includes('astringent')) &&
+    (shot.tasteBalance !== 'balanced' || shot.tags.includes('astringent'));
+
+  const timeError = shot.totalTimeS - targetTotalMid;
+  const chokedChannel =
+    timeError >= 10 &&
+    shot.tasteBalance === 'sour' &&
+    (shot.tags.includes('astringent') || shot.tags.includes('thin'));
+
+  return earlyDripChannel || chokedChannel;
+}
+
+function compressTimeError(timeError: number): number {
+  const absE = Math.abs(timeError);
+  const eff = absE <= 10 ? absE : 10 + 2.8 * Math.sqrt(absE - 10);
+  return Math.sign(timeError) * eff;
+}
+
+export function getDialInAdvice(
+  shot: Shot,
+  bean: Bean | undefined,
+  equipment: EquipmentSetup | null,
+  lang: Language,
+  beanHistory: Shot[] = [],
+): CoachAdvice {
+  const grinderName = equipment?.grinder.model ?? 'Grinder';
+  const dialMin = equipment?.grinder.dialMin ?? 0;
+  const dialMax = equipment?.grinder.dialMax ?? 100;
+  const step = Math.max(0.05, equipment?.grinder.stepSize ?? 0.5);
+  const micronsPerStep = Math.max(2, equipment?.grinder.micronsPerStep ?? 12);
+  const maxSafeSteps = clamp(Math.round(72 / micronsPerStep), 2, micronsPerStep <= 8 ? 8 : 6);
+
+  const portafilterMm = equipment?.machine.portafilterMm ?? 58;
+  const maxPi = equipment?.machine.maxPreInfusionS ?? 10;
+  const fixedTemp = equipment ? !equipment.machine.hasPid : false;
+  const brewTemp = equipment?.machine.brewTempC ?? 93;
+
+  const ratio = calcRatioNumber(shot.doseG, shot.yieldG) || 2.0;
+  const isDark = bean?.roastLevel === 'dark' || bean?.roastLevel === 'medium-dark';
+  const isLight = bean?.roastLevel === 'light';
+  const isDecaf = Boolean(bean?.isDecaf);
+  const withMilk = shot.tags.includes('with-milk');
+
+  const snapToGrinder = (val: number) => {
+    const stepsFromMin = Math.round((val - dialMin) / step);
+    const snapped = dialMin + stepsFromMin * step;
+    return clamp(Number(snapped.toFixed(3)), dialMin, dialMax);
+  };
+
+  const moveGrind = (stepsDelta: number) => {
+    const capped = clamp(stepsDelta, -maxSafeSteps, maxSafeSteps);
+    return snapToGrinder(shot.grindSetting + capped * step);
+  };
+
+  const doseRelativeYieldFloor = Math.max(12, Math.round(shot.doseG * 1.4));
+
+  // Step 0: Strict causal history (only strictly earlier pulls of the same bean)
+  const shotTimeMs = new Date(shot.timestamp).getTime();
+  const priorSameBean = beanHistory
+    .filter(
+      (s) =>
+        s.id !== shot.id &&
+        s.beanId === shot.beanId &&
+        new Date(s.timestamp).getTime() < shotTimeMs,
+    )
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+
+  const targetTotalMid = computeTargetTotalTime(shot, bean);
+  const timeError = shot.totalTimeS - targetTotalMid; // + too slow, - too fast
+  const targetRounded = Math.round(targetTotalMid);
+
+  // Strict ceteris paribus comparable history
+  const comparableShots = priorSameBean.filter(
+    (s) =>
+      s.machineId === shot.machineId &&
+      s.grinderId === shot.grinderId &&
+      s.basket === shot.basket &&
+      s.basket !== 'dual-wall' &&
+      Math.abs(s.doseG - shot.doseG) <= 0.3 &&
+      Math.abs(s.preInfusionS - shot.preInfusionS) <= 2 &&
+      !isSuspectedChannel(s, computeTargetTotalTime(s, bean)),
+  );
+
+  // Step 1: Dual-wall pressurized basket gate
+  if (shot.basket === 'dual-wall') {
+    if (timeError >= 8 || shot.tags.includes('choked')) {
+      const nextG = moveGrind(2);
+      const delta = nextG - shot.grindSetting;
+      return lang === 'tr'
+        ? {
+            headline: `Basınçlı sepette yavaş akış (${shot.totalTimeS} sn)`,
+            suggestion: `${grinderName} ayarını ${formatGrind(nextG, step)} (${formatDeltaGrind(delta, step)}) kalınlaştırın. Taze çekirdek için tek duvarlı (2-Cup) sepete geçmek çok daha tutarlı sonuç verir.`,
+            severity: 'adjust',
+          }
+        : {
+            headline: `Slow flow in dual-wall basket (${shot.totalTimeS} s)`,
+            suggestion: `Coarsen to ${grinderName} ${formatGrind(nextG, step)} (${formatDeltaGrind(delta, step)}). For fresh beans, switching to a single-wall (2-Cup) basket gives much cleaner dial-in control.`,
+            severity: 'adjust',
+          };
+    }
+    if (timeError <= -6 || shot.tags.includes('gushed')) {
+      const nextG = moveGrind(-2);
+      const delta = nextG - shot.grindSetting;
+      return lang === 'tr'
+        ? {
+            headline: `Basınçlı sepette hızlı akış (${shot.totalTimeS} sn)`,
+            suggestion: `${grinderName} ayarını ${formatGrind(nextG, step)} (${formatDeltaGrind(delta, step)}) inceltin veya tek duvarlı sepete geçin.`,
+            severity: 'adjust',
+          }
+        : {
+            headline: `Fast flow in dual-wall basket (${shot.totalTimeS} s)`,
+            suggestion: `Grind finer to ${grinderName} ${formatGrind(nextG, step)} (${formatDeltaGrind(delta, step)}), or switch to a single-wall basket.`,
+            severity: 'adjust',
+          };
+    }
+  }
+
+  // Step 2: Channeling & Monotonicity Inversion Gate (before grind math!)
+  const prevComparable = comparableShots[0];
+  const isInversion =
+    Boolean(prevComparable) &&
+    prevComparable.grindSetting > shot.grindSetting &&
+    shot.totalTimeS <= prevComparable.totalTimeS - 5 &&
+    (shot.tasteBalance === 'sour' || shot.tags.includes('astringent'));
+
+  if (isInversion && prevComparable) {
+    const revertG = snapToGrinder(prevComparable.grindSetting);
+    return lang === 'tr'
+      ? {
+          headline: `Kanallanma şüphesi — daha ince öğütüm süreyi kısalttı (${shot.totalTimeS} sn)`,
+          suggestion: `Daha ince öğütmek puck’ı çatlatıp akışı hızlandırmış görünüyor (önceki: ${formatGrind(prevComparable.grindSetting, step)} → ${prevComparable.totalTimeS} sn). Daha fazla inceltmeyin; ${grinderName} ${formatGrind(revertG, step)} ayarına dönüp WDT ve düz tamp ile tekrar deneyin.`,
+          severity: 'warning',
+        }
+      : {
+          headline: `Channeling suspected — grinding finer ran faster (${shot.totalTimeS} s)`,
+          suggestion: `Going finer likely fractured the puck (prior: ${formatGrind(prevComparable.grindSetting, step)} → ${prevComparable.totalTimeS} s). Do NOT grind finer — step back toward ${grinderName} ${formatGrind(revertG, step)} and focus on WDT & level tamping.`,
+          severity: 'warning',
+        };
+  }
+
+  if (isSuspectedChannel(shot, targetTotalMid)) {
+    const isChokedChannel = timeError >= 10;
+    const coarserG = moveGrind(2);
+    const delta = coarserG - shot.grindSetting;
+    const headroomTipEn =
+      portafilterMm <= 54 && shot.basket === '2-cup' && shot.doseG >= 18
+        ? ' Also check 54mm basket headspace (try 17.0 g).'
+        : '';
+    const headroomTipTr =
+      portafilterMm <= 54 && shot.basket === '2-cup' && shot.doseG >= 18
+        ? ' 54mm sepette duş başlığı boşluğunu da kontrol edin (17.0 g deneyin).'
+        : '';
+
+    return lang === 'tr'
+      ? {
+          headline: isChokedChannel
+            ? `Tıkanma + kanallanma belirtisi (${shot.totalTimeS} sn)`
+            : `Erken ilk damla (${shot.firstDripS} sn) — kanallanma şüphesi`,
+          suggestion: isChokedChannel
+            ? `Süre uzun ama tat ekşi/buruk — puck içinde kanal açılmış olabilir. ${grinderName} ayarını ${formatGrind(coarserG, step)} (${formatDeltaGrind(delta, step)}) kalınlaştırıp WDT + düz tamp yapın.${headroomTipTr}`
+            : `Öğütümü hemen değiştirmeden önce WDT ve düz tamp ile puck hazırlığını iyileştirin; ilk damla ${shot.firstDripS} sn’de geldi.${headroomTipTr}`,
+          severity: 'warning',
+        }
+      : {
+          headline: isChokedChannel
+            ? `Choked-channeling detected (${shot.totalTimeS} s)`
+            : `Early first drip (${shot.firstDripS} s) — channeling suspected`,
+          suggestion: isChokedChannel
+            ? `Long time with sour/astringent taste points to puck fracture. Coarsen to ${grinderName} ${formatGrind(coarserG, step)} (${formatDeltaGrind(delta, step)}) and tighten WDT + level tamping.${headroomTipEn}`
+            : `Focus on WDT & level tamping before chasing grind — first drip appeared early at ${shot.firstDripS} s.${headroomTipEn}`,
+          severity: 'warning',
+        };
+  }
+
+  // Step 3: 3-Tier Bounded Grind Solver (Tier A Bracket -> Tier B Empirical -> Tier C Nonlinear Physics)
+  const solveNextGrind = (): { nextGrind: number; method: 'bracket' | 'empirical' | 'physics' } => {
+    const allClean = [shot, ...comparableShots];
+
+    // Tier A: Damped Secant Bracket Bisection (tightest slow & fast pulls around target)
+    const slowCandidates = allClean.filter((s) => s.totalTimeS > targetTotalMid + 2);
+    const fastCandidates = allClean.filter((s) => s.totalTimeS < targetTotalMid - 2);
+
+    if (slowCandidates.length > 0 && fastCandidates.length > 0) {
+      // Highest grind (coarsest) among slow shots, lowest grind (finest) among fast shots
+      const bestSlow = [...slowCandidates].sort((a, b) => b.grindSetting - a.grindSetting)[0];
+      const bestFast = [...fastCandidates].sort((a, b) => a.grindSetting - b.grindSetting)[0];
+
+      const gSpan = bestFast.grindSetting - bestSlow.grindSetting;
+      const tSpan = bestSlow.totalTimeS - bestFast.totalTimeS;
+
+      if (gSpan > step * 0.5 && tSpan >= 5 && gSpan / step <= maxSafeSteps * 2.5) {
+        const w = clamp((targetTotalMid - bestFast.totalTimeS) / tSpan, 0.25, 0.75);
+        const rawTarget = bestFast.grindSetting - w * gSpan;
+        let next = snapToGrinder(rawTarget);
+
+        // Enforce movement in correct direction & within maxSafeSteps from current shot
+        const desiredSign = Math.sign(timeError);
+        const rawDeltaSteps = Math.round((next - shot.grindSetting) / step);
+        if (desiredSign !== 0 && Math.sign(rawDeltaSteps) !== desiredSign) {
+          next = moveGrind(desiredSign);
+        } else if (Math.abs(rawDeltaSteps) > maxSafeSteps) {
+          next = moveGrind(desiredSign * maxSafeSteps);
+        }
+        return { nextGrind: next, method: 'bracket' };
+      }
+    }
+
+    // Tier B: Clamped Empirical Sensitivity (2+ comparable shots spanning >= 2 steps)
+    const minSpan = Math.max(step * 2, (18 / micronsPerStep) * step);
+    if (allClean.length >= 2) {
+      const sortedByGrind = [...allClean].sort((a, b) => a.grindSetting - b.grindSetting);
+      const finest = sortedByGrind[0];
+      const coarsest = sortedByGrind[sortedByGrind.length - 1];
+      const gSpan = coarsest.grindSetting - finest.grindSetting;
+      const tSpan = finest.totalTimeS - coarsest.totalTimeS;
+
+      if (gSpan >= minSpan && tSpan >= 3) {
+        const rawSecPerStep = tSpan / (gSpan / step);
+        const secPerStep = clamp(rawSecPerStep, 0.15 * micronsPerStep, 0.65 * micronsPerStep);
+        const effError = compressTimeError(timeError);
+        const stepsNeeded = Math.round(effError / secPerStep);
+        const signedSteps =
+          stepsNeeded === 0 ? Math.sign(timeError) : clamp(stepsNeeded, -maxSafeSteps, maxSafeSteps);
+        return { nextGrind: moveGrind(signedSteps), method: 'empirical' };
+      }
+    }
+
+    // Tier C: Nonlinear Micron-Aware Physics Prior
+    const effError = compressTimeError(timeError);
+    const umPerSec = timeError > 0 ? 3.2 : 2.8;
+    const rawSteps = Math.round((Math.abs(effError) * umPerSec) / micronsPerStep);
+    const stepsDelta = Math.sign(timeError) * clamp(rawSteps, 1, maxSafeSteps);
+    return { nextGrind: moveGrind(stepsDelta), method: 'physics' };
+  };
+
+  // Step 4: Same-Grind Drift Annotation (strictly guarded)
+  const sameGrindPrev = comparableShots.find(
+    (s) =>
+      Math.abs(s.grindSetting - shot.grindSetting) < step * 0.5 &&
+      Math.abs(s.yieldG - shot.yieldG) <= 3 &&
+      shot.totalTimeS <= s.totalTimeS - 5,
+  );
+  let driftNote = '';
+  if (sameGrindPrev) {
+    const gapDays = daysBetween(sameGrindPrev.timestamp, shot.timestamp);
+    if (gapDays >= 3) {
+      driftNote =
+        lang === 'tr'
+          ? ` (Aynı öğütümde ${gapDays} gün sonra ${sameGrindPrev.totalTimeS - shot.totalTimeS} sn hızlandı — çekirdek gaz salımı nedeniyle 1 adım inceltebilirsiniz.)`
+          : ` (Ran ${sameGrindPrev.totalTimeS - shot.totalTimeS} s faster at the same grind after ${gapDays}d — normal degassing; nudge 1 step finer.)`;
+    } else {
+      driftNote =
+        lang === 'tr'
+          ? ` (Aynı öğütümde önceki shottan ${sameGrindPrev.totalTimeS - shot.totalTimeS} sn daha hızlı — puck dağıtımını kontrol edin.)`
+          : ` (Ran ${sameGrindPrev.totalTimeS - shot.totalTimeS} s faster than your recent pull at the same grind — check distribution/tamp consistency.)`;
+    }
+  }
+
+  // Step 5: Choked / Severely Slow Shot
+  if (shot.tags.includes('choked') || timeError >= 12) {
+    const { nextGrind, method } = solveNextGrind();
+    const delta = nextGrind - shot.grindSetting;
+    const is54mmDarkOverfill =
+      portafilterMm <= 54 && shot.basket === '2-cup' && shot.doseG >= 18 && isDark;
+    const overfillNoteEn = is54mmDarkOverfill
+      ? ` With dark roast in a ${portafilterMm}mm basket, ${shot.doseG} g can press against the shower screen — also try dropping dose to ${Math.max(15, Number((shot.doseG - 1).toFixed(1)))} g.`
+      : '';
+    const overfillNoteTr = is54mmDarkOverfill
+      ? ` ${portafilterMm}mm sepette koyu kavrum ${shot.doseG} g duş başlığına değebilir — dozu ${Math.max(15, Number((shot.doseG - 1).toFixed(1)))} g’a düşürmeyi de deneyin.`
+      : '';
+    const methodBadgeEn =
+      method === 'bracket'
+        ? ' (interpolated from your recent pulls)'
+        : method === 'empirical'
+          ? ' (calibrated from this bean’s history)'
+          : '';
+    const methodBadgeTr =
+      method === 'bracket'
+        ? ' (önceki shot aralığınızdan hesaplandı)'
+        : method === 'empirical'
+          ? ' (bu çekirdeğin geçmişine göre kalibre edildi)'
+          : '';
+
+    return lang === 'tr'
+      ? {
+          headline: `Çok yavaş / tıkandı (${shot.totalTimeS} sn · hedef ~${targetRounded} sn)`,
+          suggestion: `${grinderName} ayarını ${formatGrind(nextGrind, step)} (${formatDeltaGrind(delta, step)}) kalınlaştırın${methodBadgeTr}.${overfillNoteTr}`,
+          severity: 'warning',
+        }
+      : {
+          headline: `Choked / too slow (${shot.totalTimeS} s · target ~${targetRounded} s)`,
+          suggestion: `Jump coarser to ${grinderName} ${formatGrind(nextGrind, step)} (${formatDeltaGrind(delta, step)})${methodBadgeEn}.${overfillNoteEn}`,
+          severity: 'warning',
+        };
+  }
+
+  // Step 6: Gushed / Severely Fast Shot
+  if (shot.tags.includes('gushed') || timeError <= -8) {
+    const { nextGrind, method } = solveNextGrind();
+    const delta = nextGrind - shot.grindSetting;
+    const suggestedPi = Math.min(maxPi, Math.max(shot.preInfusionS + 2, 7));
+    const methodBadgeEn =
+      method === 'bracket'
+        ? ' (interpolated from your recent pulls)'
+        : method === 'empirical'
+          ? ' (calibrated from this bean’s history)'
+          : '';
+    const methodBadgeTr =
+      method === 'bracket'
+        ? ' (önceki shot aralığınızdan hesaplandı)'
+        : method === 'empirical'
+          ? ' (bu çekirdeğin geçmişine göre kalibre edildi)'
+          : '';
+
+    return lang === 'tr'
+      ? {
+          headline: `Çok hızlı aktı (${shot.totalTimeS} sn · hedef ~${targetRounded} sn)`,
+          suggestion: `${grinderName} ayarını ${formatGrind(nextGrind, step)} (${formatDeltaGrind(delta, step)}) inceltin${methodBadgeTr}${
+            isDecaf ? ' (kafeinsiz çekirdekler genelde daha ince öğütüm ister)' : ''
+          } ve ön demlemeyi ${suggestedPi} sn yapmayı deneyin.${driftNote}`,
+          severity: 'warning',
+        }
+      : {
+          headline: `Shot ran very fast (${shot.totalTimeS} s · target ~${targetRounded} s)`,
+          suggestion: `Grind finer to ${grinderName} ${formatGrind(nextGrind, step)} (${formatDeltaGrind(delta, step)})${methodBadgeEn}${
+            isDecaf ? ' (decaf typically needs a finer grind)' : ''
+          } and try ${suggestedPi} s pre-infusion.${driftNote}`,
+          severity: 'warning',
+        };
+  }
+
+  // Step 7: Balanced / Sweet
+  if (shot.tasteBalance === 'balanced') {
+    if (shot.rating >= 4) {
+      const milkPolishEn =
+        isDark && withMilk && ratio > 2.15 && shot.rating === 4
+          ? ` For extra punch in milk, you could also test a tighter 1:1.8 (${Math.max(doseRelativeYieldFloor, Math.round(shot.doseG * 1.8))} g).`
+          : '';
+      const milkPolishTr =
+        isDark && withMilk && ratio > 2.15 && shot.rating === 4
+          ? ` Sütlü içecekte daha yoğun gövde için 1:1.8 (${Math.max(doseRelativeYieldFloor, Math.round(shot.doseG * 1.8))} g) de deneyebilirsin.`
+          : '';
+
+      return lang === 'tr'
+        ? {
+            headline: 'Tatlı noktaya ulaştın!',
+            suggestion: `Bu reçeteyi (${grinderName} ${formatGrind(shot.grindSetting, step)} · ${shot.doseG}g→${shot.yieldG}g · ${shot.preInfusionS}sn ÖD · ${shot.totalTimeS}sn) çekirdek tablosunda sabitleyip tek dokunuşla tekrarlayabilirsin.${milkPolishTr}${driftNote}`,
+            severity: 'good',
+          }
+        : {
+            headline: 'Dialed in — Sweet Spot!',
+            suggestion: `Pin this recipe (${grinderName} ${formatGrind(shot.grindSetting, step)} · ${shot.doseG}g→${shot.yieldG}g · ${shot.preInfusionS}s PI · ${shot.totalTimeS}s) in the bean table and use 1-tap Repeat.${milkPolishEn}${driftNote}`,
+            severity: 'good',
+          };
+    }
+
+    return lang === 'tr'
+      ? {
+          headline: 'Dengeli ama ince ayar yapılabilir',
+          suggestion: `Öğütümü koruyup çıktıyı ±2 g oynayarak tatlılığı veya gövdeyi parlatabilirsin.${driftNote}`,
+          severity: 'good',
+        }
+      : {
+          headline: 'Balanced, room to polish',
+          suggestion: `Keep grind steady and nudge yield ±2 g to dial in extra sweetness or body.${driftNote}`,
+          severity: 'good',
+        };
+  }
+
+  // Step 8: Sour / Under-extracted (in-band or moderately fast)
+  if (shot.tasteBalance === 'sour') {
+    if (timeError <= -3) {
+      const { nextGrind } = solveNextGrind();
+      const delta = nextGrind - shot.grindSetting;
+      const nextPi = Math.min(maxPi, shot.preInfusionS + 2);
+      return lang === 'tr'
+        ? {
+            headline: `Hızlı (${shot.totalTimeS} sn) ve ekşi`,
+            suggestion: `${grinderName} ${formatGrind(nextGrind, step)} (${formatDeltaGrind(delta, step)}) deneyin veya ön demlemeyi ${nextPi} sn’ye uzatın.${driftNote}`,
+            severity: 'adjust',
+          }
+        : {
+            headline: `Fast (${shot.totalTimeS} s) & sour`,
+            suggestion: `Grind finer to ${grinderName} ${formatGrind(nextGrind, step)} (${formatDeltaGrind(delta, step)}) or extend pre-infusion to ${nextPi} s.${driftNote}`,
+            severity: 'adjust',
+          };
+    }
+
+    const longerYield = Math.round(shot.doseG * clamp(ratio + 0.3, 2.2, 2.6));
+    const nextPi = Math.min(maxPi, shot.preInfusionS + 2);
+    const fine1 = moveGrind(-1);
+    const delta1 = fine1 - shot.grindSetting;
+
+    return lang === 'tr'
+      ? {
+          headline: `Süre hedefte (${shot.totalTimeS} sn) ama ekşi`,
+          suggestion:
+            isLight && fixedTemp
+              ? `Sabit ~${brewTemp} °C sıcaklıkta açık kavrum için çıktıyı ${longerYield} g’a (1:${(longerYield / shot.doseG).toFixed(1)}) uzatın ve ön demlemeyi ${nextPi} sn yapın.${driftNote}`
+              : `${grinderName} ayarını ${formatGrind(fine1, step)} (${formatDeltaGrind(delta1, step)}) inceltin veya çıktıyı ${longerYield} g’a uzatarak ekstraksiyonu artırın.${driftNote}`,
+          severity: 'adjust',
+        }
+      : {
+          headline: `On-time (${shot.totalTimeS} s) but sour`,
+          suggestion:
+            isLight && fixedTemp
+              ? `With fixed ~${brewTemp} °C on a light roast, push yield to ${longerYield} g (1:${(longerYield / shot.doseG).toFixed(1)}) and extend pre-infusion to ${nextPi} s.${driftNote}`
+              : `Nudge finer to ${grinderName} ${formatGrind(fine1, step)} (${formatDeltaGrind(delta1, step)}) or pull longer to ${longerYield} g to boost extraction.${driftNote}`,
+          severity: 'adjust',
+        };
+  }
+
+  // Step 9: Bitter / Over-extracted
+  if (isDark && (withMilk || timeError <= 4) && ratio > 1.85) {
+    const shorterYield = Math.max(doseRelativeYieldFloor, Math.round(shot.doseG * 1.8));
+    const shorterPi = Math.max(3, shot.preInfusionS - 1);
+    const coarseHint = timeError > 3 ? moveGrind(1) : null;
+
+    return lang === 'tr'
+      ? {
+          headline: `Koyu kavrum ${shot.totalTimeS} sn’de acı geldi`,
+          suggestion: `${
+            coarseHint
+              ? `${grinderName} ${formatGrind(coarseHint, step)} (+${formatGrind(step, step)}) deneyin, `
+              : 'Öğütümü koruyup '
+          }çıktıyı ${shorterYield} g’a (1:1.8) kısaltın ve ön demlemeyi ${shorterPi} sn’ye düşürün${
+            withMilk ? ' — sütlü içecekte çok daha tatlı ve yoğun olur' : ''
+          }.${driftNote}`,
+          severity: 'adjust',
+        }
+      : {
+          headline: `Dark roast tasted bitter at ${shot.totalTimeS} s`,
+          suggestion: `${
+            coarseHint
+              ? `Try ${grinderName} ${formatGrind(coarseHint, step)} (+${formatGrind(step, step)}), `
+              : 'Keep grind, '
+          }shorten yield to ${shorterYield} g (1:1.8) & drop pre-infusion to ${shorterPi} s${
+            withMilk ? ' for sweeter, punchier milk drinks' : ''
+          }.${driftNote}`,
+          severity: 'adjust',
+        };
+  }
+
+  if (timeError >= 4) {
+    const { nextGrind } = solveNextGrind();
+    const delta = nextGrind - shot.grindSetting;
+    return lang === 'tr'
+      ? {
+          headline: `Uzun (${shot.totalTimeS} sn) ve acı`,
+          suggestion: `${grinderName} ayarını ${formatGrind(nextGrind, step)} (${formatDeltaGrind(delta, step)}) kalınlaştırarak ~${targetRounded} sn hedefleyin.${driftNote}`,
+          severity: 'adjust',
+        }
+      : {
+          headline: `Long (${shot.totalTimeS} s) & bitter`,
+          suggestion: `Coarsen to ${grinderName} ${formatGrind(nextGrind, step)} (${formatDeltaGrind(delta, step)}) to bring shot time near ~${targetRounded} s.${driftNote}`,
+          severity: 'adjust',
+        };
+  }
+
+  const trimmedYield = Math.max(doseRelativeYieldFloor, Math.round(shot.yieldG - 3));
+  const coarse1 = moveGrind(1);
+  const delta1 = coarse1 - shot.grindSetting;
+  return lang === 'tr'
+    ? {
+        headline: `Acı / fazla demlenmiş (${shot.totalTimeS} sn)`,
+        suggestion: `Çıktıyı ${trimmedYield} g’a (1:${(trimmedYield / shot.doseG).toFixed(1)}) kısaltın veya ${grinderName} ${formatGrind(coarse1, step)} (${formatDeltaGrind(delta1, step)}) deneyin.${driftNote}`,
+        severity: 'adjust',
+      }
+    : {
+        headline: `Bitter / over-extracted (${shot.totalTimeS} s)`,
+        suggestion: `Shorten yield to ${trimmedYield} g (1:${(trimmedYield / shot.doseG).toFixed(1)}) or coarsen to ${grinderName} ${formatGrind(coarse1, step)} (${formatDeltaGrind(delta1, step)}).${driftNote}`,
+        severity: 'adjust',
+      };
+}

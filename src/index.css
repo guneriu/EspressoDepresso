@@ -1,0 +1,169 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  /* Specialty coffee warm palette using light-dark() */
+  --bg: light-dark(#f7f3ee, #14110f);
+  --surface: light-dark(#ffffff, #1e1915);
+  --surface-2: light-dark(#f1eae1, #27211c);
+  --surface-3: light-dark(#e7ddd1, #322a24);
+  --border: light-dark(#e3d7c9, #342c26);
+  --border-strong: light-dark(#cbb9a4, #493e36);
+  --text: light-dark(#1e1713, #f5efe8);
+  --text-muted: light-dark(#6c5b4e, #a8998c);
+  --text-subtle: light-dark(#8c7a6b, #7d6e63);
+  --accent: light-dark(#b46224, #df944d);
+  --accent-strong: light-dark(#934d19, #eca968);
+  --accent-soft: light-dark(#f8e9db, #352518);
+  --accent-text: light-dark(#ffffff, #1a120b);
+  --success: light-dark(#246e47, #3ba36b);
+  --success-text: light-dark(#ffffff, #0e1d14);
+  --success-soft: light-dark(#e3f3ea, #172b20);
+  --warning: light-dark(#b36612, #d99b3c);
+  --warning-text: light-dark(#ffffff, #1d1408);
+  --warning-soft: light-dark(#fbf0dc, #312514);
+  --danger: light-dark(#b8352b, #df665c);
+  --danger-text: light-dark(#ffffff, #200d0b);
+  --danger-soft: light-dark(#fbe6e4, #341b19);
+  --info: light-dark(#2966a3, #66a3e0);
+  --info-soft: light-dark(#e6f0fa, #182738);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+    caret-color: var(--accent);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+  }
+
+  ::selection {
+    background-color: var(--accent-soft);
+    color: var(--text);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Native Modal Dialog best practices */
+dialog:modal {
+  overscroll-behavior: contain;
+  background-color: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  padding: 0;
+  max-width: min(520px, calc(100vw - 1.5rem));
+  width: 100%;
+  max-height: min(88dvh, 760px);
+  margin: auto;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+}
+
+dialog::backdrop {
+  background: rgba(12, 9, 7, 0.68);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Responsive Reference Table with container queries */
+.ref-table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(540px, 70dvh);
+  container-type: inline-size;
+  border-radius: 0.875rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.ref-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.82rem;
+}
+
+.ref-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: var(--surface-2);
+}
+
+.ref-table th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 0.625rem 0.65rem;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.ref-table td {
+  padding: 0.625rem 0.65rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.ref-table tbody tr:last-child td,
+.ref-table tbody tr:last-child th {
+  border-bottom: none;
+}
+
+.ref-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--surface);
+  font-weight: 600;
+  color: var(--text);
+}
+
+@container (width < 430px) {
+  .ref-table th,
+  .ref-table td {
+    padding: 0.5rem 0.45rem;
+    font-size: 0.76rem;
+  }
+}
+
+/* Hide number input spinners cleanly */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+/* Safe area padding for mobile bottom nav */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}

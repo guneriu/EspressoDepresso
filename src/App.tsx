@@ -1,0 +1,402 @@
+import { useEffect, useState } from 'react';
+import { Coffee, History, PlusCircle, Settings, Wrench } from 'lucide-react';
+import { DEFAULT_GRINDER, DEFAULT_MACHINE } from './data/equipmentCatalog';
+import { createSeedData } from './data/seedData';
+import {
+  deleteBeanAndShots,
+  deleteShot,
+  loadAllData,
+  replaceAllData,
+  saveBean,
+  saveEquipment,
+  saveShot,
+} from './db/indexedDb';
+import { TRANSLATIONS } from './i18n/translations';
+import type {
+  ActiveTab,
+  BackupPayload,
+  Bean,
+  EquipmentSetup,
+  Language,
+  Shot,
+  ThemeMode,
+} from './types';
+import { BeansView } from './components/BeansView';
+import { GearView } from './components/GearView';
+import { HistoryView } from './components/HistoryView';
+import { OnboardingView } from './components/OnboardingView';
+import { SettingsView } from './components/SettingsView';
+import { ShotLoggerView } from './components/ShotLoggerView';
+
+const LANG_KEY = 'puckyeah-lang';
+const THEME_KEY = 'puckyeah-color-scheme';
+
+function getInitialLang(): Language {
+  try {
+    const saved = localStorage.getItem(LANG_KEY);
+    if (saved === 'en' || saved === 'tr') return saved;
+  } catch {
+    // ignore
+  }
+  return navigator.language.toLowerCase().startsWith('tr') ? 'tr' : 'en';
+}
+
+function getInitialTheme(): ThemeMode {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch {
+    // ignore
+  }
+  return 'system';
+}
+
+function applyThemeToDocument(mode: ThemeMode) {
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  if (meta) {
+    meta.setAttribute('content', mode === 'system' ? 'light dark' : mode);
+  }
+  try {
+    if (mode === 'system') {
+      localStorage.removeItem(THEME_KEY);
+    } else {
+      localStorage.setItem(THEME_KEY, mode);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function App() {
+  const [hydrated, setHydrated] = useState(false);
+  const [lang, setLang] = useState<Language>(getInitialLang);
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
+  const [activeTab, setActiveTab] = useState<ActiveTab>('log');
+
+  const [equipment, setEquipment] = useState<EquipmentSetup | null>(null);
+  const [beans, setBeans] = useState<Bean[]>([]);
+  const [shots, setShots] = useState<Shot[]>([]);
+
+  const [selectedBeanId, setSelectedBeanId] = useState<string | null>(null);
+  const [repeatSourceShot, setRepeatSourceShot] = useState<Shot | null>(null);
+  const [addBeanSignal, setAddBeanSignal] = useState(0);
+
+  const t = TRANSLATIONS[lang];
+
+  // Hydrate from IndexedDB
+  useEffect(() => {
+    loadAllData().then((data) => {
+      setEquipment(data.equipment);
+      setBeans(data.beans);
+      setShots(data.shots);
+      setHydrated(true);
+    });
+  }, []);
+
+  // Sync <html lang> and localStorage
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    try {
+      localStorage.setItem(LANG_KEY, lang);
+    } catch {
+      // ignore
+    }
+  }, [lang]);
+
+  // Sync theme & cross-tab storage event
+  useEffect(() => {
+    applyThemeToDocument(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === THEME_KEY) {
+        const next = e.newValue === 'light' || e.newValue === 'dark' ? e.newValue : 'system';
+        setTheme(next);
+      }
+      if (e.key === LANG_KEY && (e.newValue === 'en' || e.newValue === 'tr')) {
+        setLang(e.newValue);
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
+  const refreshAll = async () => {
+    const data = await loadAllData();
+    setEquipment(data.equipment);
+    setBeans(data.beans);
+    setShots(data.shots);
+  };
+
+  const handleOnboardingComplete = async (setup: EquipmentSetup, includeSample: boolean) => {
+    if (includeSample) {
+      const seed = createSeedData();
+      await replaceAllData({
+        equipment: setup,
+        beans: seed.beans,
+        shots: seed.shots,
+      });
+    } else {
+      await saveEquipment(setup);
+    }
+    await refreshAll();
+  };
+
+  const handleSaveShot = async (shot: Shot) => {
+    await saveShot(shot);
+    // Deduct dose from bean remainingG
+    const targetBean = beans.find((b) => b.id === shot.beanId);
+    if (targetBean) {
+      const updatedBean: Bean = {
+        ...targetBean,
+        remainingG: Math.max(0, Number((targetBean.remainingG - shot.doseG).toFixed(1))),
+      };
+      await saveBean(updatedBean);
+    }
+    await refreshAll();
+  };
+
+  const handleDeleteShot = async (shotId: string) => {
+    await deleteShot(shotId);
+    await refreshAll();
+  };
+
+  const handleSaveBean = async (bean: Bean) => {
+    await saveBean(bean);
+    await refreshAll();
+  };
+
+  const handleDeleteBean = async (beanId: string) => {
+    await deleteBeanAndShots(beanId);
+    await refreshAll();
+  };
+
+  const handleSaveEquipment = async (setup: EquipmentSetup) => {
+    await saveEquipment(setup);
+    setEquipment(setup);
+  };
+
+  const handleRepeatShot = (shot: Shot) => {
+    setRepeatSourceShot(shot);
+    setActiveTab('log');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenBeanDashboard = (beanId: string) => {
+    setSelectedBeanId(beanId);
+    setActiveTab('beans');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleQuickAddBean = () => {
+    setSelectedBeanId(null);
+    setActiveTab('beans');
+    setAddBeanSignal((n) => n + 1);
+  };
+
+  const handleImportBackup = async (payload: BackupPayload) => {
+    await replaceAllData({
+      equipment: payload.equipment ?? {
+        id: 'default',
+        machine: { ...DEFAULT_MACHINE },
+        grinder: { ...DEFAULT_GRINDER },
+        onboardingCompleted: true,
+      },
+      beans: payload.beans,
+      shots: payload.shots,
+    });
+    await refreshAll();
+  };
+
+  const handleLoadSampleData = async () => {
+    const seed = createSeedData();
+    await replaceAllData(seed);
+    await refreshAll();
+  };
+
+  const handleClearAllData = async () => {
+    const fallbackSetup: EquipmentSetup = equipment ?? {
+      id: 'default',
+      machine: { ...DEFAULT_MACHINE },
+      grinder: { ...DEFAULT_GRINDER },
+      onboardingCompleted: true,
+    };
+    await replaceAllData({
+      equipment: fallbackSetup,
+      beans: [],
+      shots: [],
+    });
+    setSelectedBeanId(null);
+    await refreshAll();
+  };
+
+  if (!hydrated) {
+    return (
+      <div className="min-h-dvh flex items-center justify-center">
+        <Coffee className="w-8 h-8 animate-pulse" style={{ color: 'var(--accent)' }} />
+      </div>
+    );
+  }
+
+  if (!equipment || !equipment.onboardingCompleted) {
+    return (
+      <OnboardingView
+        onComplete={handleOnboardingComplete}
+        lang={lang}
+        onChangeLang={setLang}
+        t={t}
+      />
+    );
+  }
+
+  const navItems: { id: ActiveTab; label: string; Icon: typeof PlusCircle }[] = [
+    { id: 'log', label: t.nav.log, Icon: PlusCircle },
+    { id: 'beans', label: t.nav.beans, Icon: Coffee },
+    { id: 'history', label: t.nav.history, Icon: History },
+    { id: 'gear', label: t.nav.gear, Icon: Wrench },
+    { id: 'settings', label: t.nav.settings, Icon: Settings },
+  ];
+
+  return (
+    <div className="min-h-dvh flex flex-col max-w-lg mx-auto">
+      {/* Sticky Top Header */}
+      <header
+        className="sticky top-0 z-20 px-4 py-2.5 min-h-14 border-b backdrop-blur-md flex items-center justify-between gap-2"
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--bg) 90%, transparent)',
+          borderColor: 'var(--border)',
+        }}
+      >
+        <div className="min-w-0 flex items-center gap-2">
+          <span className="text-lg font-extrabold tracking-tight shrink-0" style={{ color: 'var(--accent)' }}>
+            {t.appName}
+          </span>
+          <span
+            className="text-[11px] font-semibold px-2.5 py-1 rounded-full truncate"
+            style={{ backgroundColor: 'var(--surface-2)', color: 'var(--text-muted)' }}
+          >
+            {equipment.machine.model} · {equipment.grinder.model}
+          </span>
+        </div>
+
+        {/* Compact EN / TR Quick Toggle */}
+        <button
+          type="button"
+          onClick={() => setLang(lang === 'en' ? 'tr' : 'en')}
+          aria-label="Toggle language EN/TR"
+          className="px-3 min-h-9 rounded-xl text-xs font-extrabold uppercase border cursor-pointer shrink-0 active:scale-95 transition-transform"
+          style={{
+            backgroundColor: 'var(--surface)',
+            borderColor: 'var(--border)',
+            color: 'var(--text)',
+          }}
+        >
+          {lang === 'en' ? 'EN / TR' : 'TR / EN'}
+        </button>
+      </header>
+
+      {/* Main Content Area */}
+      <main className="flex-1 px-4 pt-3.5 pb-24">
+        {activeTab === 'log' && (
+          <ShotLoggerView
+            beans={beans}
+            shots={shots}
+            equipment={equipment}
+            repeatSourceShot={repeatSourceShot}
+            onClearRepeatSource={() => setRepeatSourceShot(null)}
+            onSaveShot={handleSaveShot}
+            onOpenBeanDashboard={handleOpenBeanDashboard}
+            onQuickAddBean={handleQuickAddBean}
+            t={t}
+            lang={lang}
+          />
+        )}
+
+        {activeTab === 'beans' && (
+          <BeansView
+            beans={beans}
+            shots={shots}
+            equipment={equipment}
+            selectedBeanId={selectedBeanId}
+            onSelectBean={setSelectedBeanId}
+            onSaveBean={handleSaveBean}
+            onDeleteBean={handleDeleteBean}
+            onRepeatShot={handleRepeatShot}
+            openAddModalSignal={addBeanSignal}
+            t={t}
+            lang={lang}
+          />
+        )}
+
+        {activeTab === 'history' && (
+          <HistoryView
+            shots={shots}
+            beans={beans}
+            equipment={equipment}
+            onRepeatShot={handleRepeatShot}
+            onDeleteShot={handleDeleteShot}
+            onOpenBean={handleOpenBeanDashboard}
+            t={t}
+            lang={lang}
+          />
+        )}
+
+        {activeTab === 'gear' && (
+          <GearView equipment={equipment} onSaveEquipment={handleSaveEquipment} t={t} />
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsView
+            lang={lang}
+            onChangeLang={setLang}
+            theme={theme}
+            onChangeTheme={setTheme}
+            beans={beans}
+            shots={shots}
+            onImportBackup={handleImportBackup}
+            onLoadSampleData={handleLoadSampleData}
+            onClearAllData={handleClearAllData}
+            t={t}
+          />
+        )}
+      </main>
+
+      {/* Thumb-Friendly Bottom Navigation */}
+      <nav
+        aria-label="Main navigation"
+        className="fixed bottom-0 inset-x-0 z-20 border-t pb-safe backdrop-blur-md"
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--surface) 92%, transparent)',
+          borderColor: 'var(--border)',
+        }}
+      >
+        <div className="max-w-lg mx-auto grid grid-cols-5 px-2 pt-1.5 pb-1">
+          {navItems.map(({ id, label, Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(id);
+                  if (id !== 'beans') setSelectedBeanId(null);
+                }}
+                className="flex flex-col items-center justify-center min-h-12 py-1.5 rounded-xl gap-0.5 cursor-pointer transition-colors"
+                style={{
+                  color: active ? 'var(--accent)' : 'var(--text-muted)',
+                  backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
+                }}
+              >
+                <Icon className="w-5 h-5" strokeWidth={active ? 2.4 : 1.9} />
+                <span className="text-[11px] font-bold">{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}
+
+export default App;

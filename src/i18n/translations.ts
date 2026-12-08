@@ -1,0 +1,639 @@
+import type {
+  BasketType,
+  Language,
+  PullMode,
+  RoastLevel,
+  TasteBalance,
+  TasteTag,
+} from '../types';
+
+export interface Translations {
+  appName: string;
+  tagline: string;
+  nav: {
+    log: string;
+    beans: string;
+    history: string;
+    gear: string;
+    settings: string;
+  };
+  common: {
+    save: string;
+    cancel: string;
+    delete: string;
+    edit: string;
+    close: string;
+    add: string;
+    repeat: string;
+    confirm: string;
+    searchPlaceholder: string;
+    optional: string;
+    none: string;
+    daysOld: (days: number, est: boolean) => string;
+    remaining: (g: number) => string;
+    shotsCount: (n: number) => string;
+  };
+  onboarding: {
+    welcome: string;
+    subtitle: string;
+    quickSetupTitle: string;
+    quickSetupDesc: string;
+    quickSetupBtn: string;
+    orChooseOwn: string;
+    loadSampleToggle: string;
+    loadSampleDesc: string;
+    startBrewing: string;
+  };
+  logger: {
+    title: string;
+    selectBean: string;
+    noActiveBeans: string;
+    addFirstBean: string;
+    prefilledFromLast: string;
+    prefilledFromRepeat: string;
+    timer: {
+      title: string;
+      start: string;
+      markPi: string;
+      markFirstDrip: string;
+      stop: string;
+      reset: string;
+      running: string;
+      piRecorded: string;
+      dripRecorded: string;
+      hint: string;
+    };
+    fields: {
+      grind: string;
+      dose: string;
+      yield: string;
+      ratio: string;
+      flow: string;
+      basket: string;
+      mode: string;
+      preInfusion: string;
+      firstDrip: string;
+      totalTime: string;
+      taste: string;
+      texture: string;
+      rating: string;
+      notes: string;
+      notesPlaceholder: string;
+    };
+    saveShot: string;
+    shotSaved: string;
+    coachTitle: string;
+    pullAnother: string;
+    viewBeanTable: string;
+  };
+  beans: {
+    title: string;
+    activeTab: string;
+    archivedTab: string;
+    addBean: string;
+    editBean: string;
+    archive: string;
+    unarchive: string;
+    deleteConfirm: string;
+    emptyActive: string;
+    emptyArchived: string;
+    sweetSpot: string;
+    pinnedRecipe: string;
+    autoBest: string;
+    pinShot: string;
+    pinned: string;
+    brewGuide: string;
+    viewGuide: string;
+    guideBadge: string;
+    downloadGuide: string;
+    uploadGuide: string;
+    removeGuide: string;
+    trendTitle: string;
+    trendGrind: string;
+    trendTime: string;
+    refTableTitle: string;
+    tableCols: {
+      date: string;
+      grind: string;
+      doseYield: string;
+      timing: string;
+      taste: string;
+      rating: string;
+      action: string;
+    };
+    form: {
+      name: string;
+      roaster: string;
+      roastLevel: string;
+      decaf: string;
+      blendNote: string;
+      flavorNotes: string;
+      bagWeight: string;
+      remainingG: string;
+      dateType: string;
+      roastDate: string;
+      mhdDate: string;
+      shelfLife: string;
+      months: string;
+    };
+  };
+  history: {
+    title: string;
+    empty: string;
+    filterAll: string;
+    deleteConfirm: string;
+    equipment: string;
+    basketMode: string;
+    coachTip: string;
+    showCoach: string;
+  };
+  gear: {
+    title: string;
+    machine: string;
+    grinder: string;
+    searchMachine: string;
+    searchGrinder: string;
+    addCustomMachine: string;
+    addCustomGrinder: string;
+    specs: {
+      portafilter: string;
+      brewTemp: string;
+      pressure: string;
+      maxPi: string;
+      baskets: string;
+      dialRange: string;
+      stepSize: string;
+      micronsPerStep: string;
+      burrs: string;
+      trueZero: string;
+      trueZeroHint: string;
+    };
+    quickSelectDefault: string;
+    saved: string;
+  };
+  settings: {
+    title: string;
+    language: string;
+    theme: string;
+    themeSystem: string;
+    themeLight: string;
+    themeDark: string;
+    backupTitle: string;
+    exportJson: string;
+    importJson: string;
+    exportCsv: string;
+    sampleDataTitle: string;
+    loadSampleBtn: string;
+    clearAllBtn: string;
+    clearConfirm: string;
+    importSuccess: string;
+    importError: string;
+    sampleLoaded: string;
+    allCleared: string;
+    offlineBadge: string;
+  };
+  enums: {
+    roast: Record<RoastLevel, string>;
+    basket: Record<BasketType, string>;
+    mode: Record<PullMode, string>;
+    taste: Record<TasteBalance, string>;
+    tag: Record<TasteTag, string>;
+  };
+}
+
+export const TRANSLATIONS: Record<Language, Translations> = {
+  en: {
+    appName: 'PuckYeah',
+    tagline: 'Fast Espresso Dial-In Journal',
+    nav: {
+      log: 'Log',
+      beans: 'Beans',
+      history: 'Shots',
+      gear: 'Gear',
+      settings: 'Settings',
+    },
+    common: {
+      save: 'Save',
+      cancel: 'Cancel',
+      delete: 'Delete',
+      edit: 'Edit',
+      close: 'Close',
+      add: 'Add',
+      repeat: 'Repeat',
+      confirm: 'Confirm',
+      searchPlaceholder: 'Search brand or model…',
+      optional: 'Optional',
+      none: 'None',
+      daysOld: (days, est) => `${est ? '~' : ''}${days}d post-roast`,
+      remaining: (g) => `${Math.max(0, Math.round(g))} g left`,
+      shotsCount: (n) => (n === 1 ? '1 shot' : `${n} shots`),
+    },
+    onboarding: {
+      welcome: 'Welcome to PuckYeah',
+      subtitle: 'Offline-first espresso logger built for one-handed speed at the bar.',
+      quickSetupTitle: '2-Tap Quick Setup',
+      quickSetupDesc: 'Sage / Breville Bambino Plus + Turin DF54',
+      quickSetupBtn: 'Use Bambino Plus + DF54',
+      orChooseOwn: 'Or pick your own gear',
+      loadSampleToggle: 'Include sample beans & brew guides',
+      loadSampleDesc: 'Flying Roasters Nightingale, Blackcap, Sleepy Finch Decaf & Andraschko',
+      startBrewing: 'Start Brewing',
+    },
+    logger: {
+      title: 'Log Shot',
+      selectBean: 'Coffee Bean',
+      noActiveBeans: 'No active beans yet',
+      addFirstBean: 'Add your first bean',
+      prefilledFromLast: 'Auto-filled from last shot',
+      prefilledFromRepeat: 'Pre-filled via Repeat',
+      timer: {
+        title: '3-Stage Shot Timer',
+        start: 'Start Pull',
+        markPi: 'End Pre-Infusion',
+        markFirstDrip: 'First Drip',
+        stop: 'Stop Shot',
+        reset: 'Reset',
+        running: 'Extracting…',
+        piRecorded: 'PI',
+        dripRecorded: '1st Drip',
+        hint: 'Tap Start at button press → tap PI / 1st Drip → Stop',
+      },
+      fields: {
+        grind: 'Grind',
+        dose: 'Dose In',
+        yield: 'Yield Out',
+        ratio: 'Ratio',
+        flow: 'Flow',
+        basket: 'Basket',
+        mode: 'Mode',
+        preInfusion: 'Pre-Infusion',
+        firstDrip: 'First Drip',
+        totalTime: 'Total Time',
+        taste: 'Taste Balance',
+        texture: 'Body & Notes',
+        rating: 'Rating',
+        notes: 'Quick Note',
+        notesPlaceholder: 'Crema, channeling, milk pairing…',
+      },
+      saveShot: 'Save Shot',
+      shotSaved: 'Shot logged!',
+      coachTitle: 'Next-Shot Dial-In Coach',
+      pullAnother: 'Log Another',
+      viewBeanTable: 'Bean Table',
+    },
+    beans: {
+      title: 'Bean Library',
+      activeTab: 'Active',
+      archivedTab: 'Finished',
+      addBean: 'Add Bean',
+      editBean: 'Edit Bean',
+      archive: 'Mark Finished',
+      unarchive: 'Reactivate',
+      deleteConfirm: 'Delete this bean and all its logged shots?',
+      emptyActive: 'No active bags. Add a bean to start dialing in.',
+      emptyArchived: 'No finished bags yet. Archived beans keep their recipes forever.',
+      sweetSpot: 'Sweet Spot Recipe',
+      pinnedRecipe: 'Pinned',
+      autoBest: 'Highest Rated',
+      pinShot: 'Pin as Sweet Spot',
+      pinned: 'Pinned',
+      brewGuide: 'Brew Guide',
+      viewGuide: 'View Brew Guide',
+      guideBadge: 'Guide',
+      downloadGuide: 'Download / Print',
+      uploadGuide: 'Attach Guide Image',
+      removeGuide: 'Remove Guide',
+      trendTitle: 'Dial-In Trend',
+      trendGrind: 'Grind',
+      trendTime: 'Time (s)',
+      refTableTitle: 'Fine-Tuning Reference Table',
+      tableCols: {
+        date: 'Date',
+        grind: 'Grind (Δ)',
+        doseYield: 'Dose → Yield',
+        timing: 'PI / 1st / Total',
+        taste: 'Taste',
+        rating: '★',
+        action: '',
+      },
+      form: {
+        name: 'Bean Name',
+        roaster: 'Roaster',
+        roastLevel: 'Roast Level',
+        decaf: 'Decaf',
+        blendNote: 'Origin / Blend (Arabica/Robusta)',
+        flavorNotes: 'Flavor Notes',
+        bagWeight: 'Bag Weight',
+        remainingG: 'Remaining (g)',
+        dateType: 'Date on Bag',
+        roastDate: 'Roast Date',
+        mhdDate: 'Best-Before (MHD)',
+        shelfLife: 'MHD Shelf Life',
+        months: 'months',
+      },
+    },
+    history: {
+      title: 'Recent Shots',
+      empty: 'No shots logged yet. Pull your first espresso!',
+      filterAll: 'All Beans',
+      deleteConfirm: 'Delete this shot?',
+      equipment: 'Setup',
+      basketMode: 'Basket & Mode',
+      coachTip: 'Dial-In Coach',
+      showCoach: 'Coach Tip',
+    },
+    gear: {
+      title: 'My Setup',
+      machine: 'Espresso Machine',
+      grinder: 'Grinder',
+      searchMachine: 'Search 24+ espresso machines…',
+      searchGrinder: 'Search 22+ grinders…',
+      addCustomMachine: '+ Custom Machine',
+      addCustomGrinder: '+ Custom Grinder',
+      specs: {
+        portafilter: 'Portafilter',
+        brewTemp: 'Brew Temp',
+        pressure: 'Pressure',
+        maxPi: 'Max Pre-Infusion',
+        baskets: 'Baskets',
+        dialRange: 'Dial Range',
+        stepSize: 'Step Size',
+        micronsPerStep: 'µm / Step',
+        burrs: 'Burrs',
+        trueZero: 'True Zero Offset',
+        trueZeroHint: 'Where burrs chirp relative to 0 on your dial',
+      },
+      quickSelectDefault: 'Quick-select Bambino Plus + DF54',
+      saved: 'Equipment saved',
+    },
+    settings: {
+      title: 'Settings',
+      language: 'Language / Dil',
+      theme: 'Appearance',
+      themeSystem: 'System',
+      themeLight: 'Light',
+      themeDark: 'Dark',
+      backupTitle: 'Backup & Export',
+      exportJson: 'Export JSON Backup',
+      importJson: 'Restore JSON Backup',
+      exportCsv: 'Export Shots CSV',
+      sampleDataTitle: 'Demo & Data',
+      loadSampleBtn: 'Load Sample Setup & Beans',
+      clearAllBtn: 'Clear All Local Data',
+      clearConfirm: 'Erase all beans, shots, and custom settings from this device?',
+      importSuccess: 'Backup restored successfully!',
+      importError: 'Invalid backup JSON file.',
+      sampleLoaded: 'Sample data loaded!',
+      allCleared: 'All local data cleared.',
+      offlineBadge: '100% Offline • Stored locally in IndexedDB',
+    },
+    enums: {
+      roast: {
+        light: 'Light',
+        medium: 'Medium',
+        'medium-dark': 'Medium-Dark',
+        dark: 'Dark',
+        omni: 'Omniroast',
+      },
+      basket: {
+        '2-cup': '2-Cup',
+        '1-cup': '1-Cup',
+        'dual-wall': 'Dual-Wall',
+      },
+      mode: {
+        manual: 'Manual',
+        preset: 'Auto Preset',
+      },
+      taste: {
+        sour: 'Sour / Under',
+        balanced: 'Balanced / Sweet',
+        bitter: 'Bitter / Over',
+      },
+      tag: {
+        thin: 'Thin',
+        syrupy: 'Syrupy',
+        astringent: 'Astringent',
+        choked: 'Choked',
+        gushed: 'Gushed',
+        'with-milk': 'With Milk',
+      },
+    },
+  },
+  tr: {
+    appName: 'PuckYeah',
+    tagline: 'Hızlı Espresso Kalibrasyon Günlüğü',
+    nav: {
+      log: 'Kayıt',
+      beans: 'Çekirdek',
+      history: 'Geçmiş',
+      gear: 'Ekipman',
+      settings: 'Ayarlar',
+    },
+    common: {
+      save: 'Kaydet',
+      cancel: 'İptal',
+      delete: 'Sil',
+      edit: 'Düzenle',
+      close: 'Kapat',
+      add: 'Ekle',
+      repeat: 'Tekrarla',
+      confirm: 'Onayla',
+      searchPlaceholder: 'Marka veya model ara…',
+      optional: 'İsteğe bağlı',
+      none: 'Yok',
+      daysOld: (days, est) => `Kavrum ${est ? '~' : ''}${days} gün`,
+      remaining: (g) => `${Math.max(0, Math.round(g))} g kaldı`,
+      shotsCount: (n) => `${n} shot`,
+    },
+    onboarding: {
+      welcome: "PuckYeah'e Hoş Geldin",
+      subtitle: 'Bar başında tek elle 10 saniyede kayıt için çevrimdışı espresso günlüğü.',
+      quickSetupTitle: '2 Dokunuşla Hızlı Kurulum',
+      quickSetupDesc: 'Sage / Breville Bambino Plus + Turin DF54',
+      quickSetupBtn: 'Bambino Plus + DF54 Seç',
+      orChooseOwn: 'Veya kendi ekipmanını seç',
+      loadSampleToggle: 'Örnek çekirdekler ve demleme rehberleri ekle',
+      loadSampleDesc: 'Flying Roasters Nightingale, Blackcap, Sleepy Finch Decaf & Andraschko',
+      startBrewing: 'Demlemeye Başla',
+    },
+    logger: {
+      title: 'Shot Kaydet',
+      selectBean: 'Kahve Çekirdeği',
+      noActiveBeans: 'Henüz aktif çekirdek yok',
+      addFirstBean: 'İlk çekirdeğini ekle',
+      prefilledFromLast: 'Son shot verileriyle dolduruldu',
+      prefilledFromRepeat: 'Tekrarla ile dolduruldu',
+      timer: {
+        title: '3 Aşamalı Shot Kronometresi',
+        start: 'Başlat',
+        markPi: 'Ön Demleme Bitti',
+        markFirstDrip: 'İlk Damla',
+        stop: 'Durdur',
+        reset: 'Sıfırla',
+        running: 'Akış sürüyor…',
+        piRecorded: 'ÖD',
+        dripRecorded: 'İlk Damla',
+        hint: 'Tuşa basınca Başlat → Ön Demleme / İlk Damla → Durdur',
+      },
+      fields: {
+        grind: 'Öğütüm',
+        dose: 'Doz',
+        yield: 'Çıktı',
+        ratio: 'Oran',
+        flow: 'Akış',
+        basket: 'Sepet',
+        mode: 'Mod',
+        preInfusion: 'Ön Demleme',
+        firstDrip: 'İlk Damla',
+        totalTime: 'Toplam Süre',
+        taste: 'Tat Dengesi',
+        texture: 'Gövde & Durum',
+        rating: 'Puan',
+        notes: 'Kısa Not',
+        notesPlaceholder: 'Krema, kanallanma, süt uyumu…',
+      },
+      saveShot: 'Shot Kaydet',
+      shotSaved: 'Shot kaydedildi!',
+      coachTitle: 'Sonraki Shot Önerisi',
+      pullAnother: 'Yeni Shot',
+      viewBeanTable: 'Çekirdek Tablosu',
+    },
+    beans: {
+      title: 'Çekirdek Kütüphanesi',
+      activeTab: 'Aktif',
+      archivedTab: 'Bitenler',
+      addBean: 'Çekirdek Ekle',
+      editBean: 'Çekirdeği Düzenle',
+      archive: 'Bitti Olarak İşaretle',
+      unarchive: 'Yeniden Aktif Et',
+      deleteConfirm: 'Bu çekirdek ve tüm shot kayıtları silinsin mi?',
+      emptyActive: 'Aktif paket yok. Kalibrasyona başlamak için çekirdek ekle.',
+      emptyArchived: 'Henüz biten paket yok. Arşivlenen çekirdeklerin reçeteleri saklanır.',
+      sweetSpot: 'Tatlı Nokta Reçetesi',
+      pinnedRecipe: 'Sabitlendi',
+      autoBest: 'En Yüksek Puanlı',
+      pinShot: 'Tatlı Nokta Olarak Sabitle',
+      pinned: 'Sabitli',
+      brewGuide: 'Demleme Rehberi',
+      viewGuide: 'Demleme Rehberini Aç',
+      guideBadge: 'Rehber',
+      downloadGuide: 'İndir / Yazdır',
+      uploadGuide: 'Rehber Görseli Ekle',
+      removeGuide: 'Rehberi Kaldır',
+      trendTitle: 'Kalibrasyon Grafiği',
+      trendGrind: 'Öğütüm',
+      trendTime: 'Süre (sn)',
+      refTableTitle: 'İnce Ayar Referans Tablosu',
+      tableCols: {
+        date: 'Tarih',
+        grind: 'Öğütüm (Δ)',
+        doseYield: 'Doz → Çıktı',
+        timing: 'ÖD / İlk / Toplam',
+        taste: 'Tat',
+        rating: '★',
+        action: '',
+      },
+      form: {
+        name: 'Çekirdek Adı',
+        roaster: 'Kavurucu',
+        roastLevel: 'Kavrum Derecesi',
+        decaf: 'Kafeinsiz (Decaf)',
+        blendNote: 'Köken / Harman (Arabica/Robusta)',
+        flavorNotes: 'Tadım Notları',
+        bagWeight: 'Paket Ağırlığı',
+        remainingG: 'Kalan (g)',
+        dateType: 'Paket Üzerindeki Tarih',
+        roastDate: 'Kavrum Tarihi',
+        mhdDate: 'Tavsiye Edilen Tüketim (MHD/TETT)',
+        shelfLife: 'Raf Ömrü',
+        months: 'ay',
+      },
+    },
+    history: {
+      title: 'Son Shotlar',
+      empty: 'Henüz kayıtlı shot yok. İlk espressonu kaydet!',
+      filterAll: 'Tüm Çekirdekler',
+      deleteConfirm: 'Bu shot kaydı silinsin mi?',
+      equipment: 'Ekipman',
+      basketMode: 'Sepet & Mod',
+      coachTip: 'Kalibrasyon Önerisi',
+      showCoach: 'Koç Önerisi',
+    },
+    gear: {
+      title: 'Ekipmanım',
+      machine: 'Espresso Makinesi',
+      grinder: 'Öğütücü',
+      searchMachine: '24+ espresso makinesi içinde ara…',
+      searchGrinder: '22+ öğütücü içinde ara…',
+      addCustomMachine: '+ Özel Makine',
+      addCustomGrinder: '+ Özel Öğütücü',
+      specs: {
+        portafilter: 'Portafiltre',
+        brewTemp: 'Demleme Sıcaklığı',
+        pressure: 'Basınç',
+        maxPi: 'Maks. Ön Demleme',
+        baskets: 'Sepetler',
+        dialRange: 'Kadro Aralığı',
+        stepSize: 'Adım Aralığı',
+        micronsPerStep: 'µm / Adım',
+        burrs: 'Bıçaklar',
+        trueZero: 'Gerçek Sıfır (True Zero)',
+        trueZeroHint: 'Bıçakların sürttüğü noktanın 0’a göre farkı',
+      },
+      quickSelectDefault: 'Hızlı Seç: Bambino Plus + DF54',
+      saved: 'Ekipman kaydedildi',
+    },
+    settings: {
+      title: 'Ayarlar',
+      language: 'Dil / Language',
+      theme: 'Görünüm',
+      themeSystem: 'Sistem',
+      themeLight: 'Açık',
+      themeDark: 'Koyu',
+      backupTitle: 'Yedekleme & Dışa Aktarma',
+      exportJson: 'JSON Yedeği İndir',
+      importJson: 'JSON Yedeği Yükle',
+      exportCsv: 'Shotları CSV İndir',
+      sampleDataTitle: 'Örnek & Veri Yönetimi',
+      loadSampleBtn: 'Örnek Kurulum & Çekirdekleri Yükle',
+      clearAllBtn: 'Tüm Yerel Verileri Sil',
+      clearConfirm: 'Bu cihazdaki tüm çekirdekler, shotlar ve ayarlar silinsin mi?',
+      importSuccess: 'Yedek başarıyla geri yüklendi!',
+      importError: 'Geçersiz yedek JSON dosyası.',
+      sampleLoaded: 'Örnek veriler yüklendi!',
+      allCleared: 'Tüm yerel veriler temizlendi.',
+      offlineBadge: '%100 Çevrimdışı • Cihazda IndexedDB ile saklanır',
+    },
+    enums: {
+      roast: {
+        light: 'Açık',
+        medium: 'Orta',
+        'medium-dark': 'Orta-Koyu',
+        dark: 'Koyu',
+        omni: 'Omniroast',
+      },
+      basket: {
+        '2-cup': 'Çift (2-Cup)',
+        '1-cup': 'Tek (1-Cup)',
+        'dual-wall': 'Basınçlı',
+      },
+      mode: {
+        manual: 'Manuel',
+        preset: 'Otomatik',
+      },
+      taste: {
+        sour: 'Ekşi / Az',
+        balanced: 'Dengeli / Tatlı',
+        bitter: 'Acı / Fazla',
+      },
+      tag: {
+        thin: 'İnce Gövde',
+        syrupy: 'Şurupsu',
+        astringent: 'Buruk',
+        choked: 'Tıkandı',
+        gushed: 'Çok Hızlı',
+        'with-milk': 'Sütlü',
+      },
+    },
+  },
+};
