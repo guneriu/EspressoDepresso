@@ -159,24 +159,32 @@ export function BeansView({
             <button
               type="button"
               onClick={() => openEdit(selectedBean)}
+              title={t.common.edit}
               aria-label={t.common.edit}
-              className="w-11 h-11 rounded-xl border flex items-center justify-center cursor-pointer"
+              className="min-w-12 h-11 px-2.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer"
               style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
             >
-              <Edit3 className="w-4 h-4" />
+              <Edit3 className="w-3.5 h-3.5" />
+              <span className="text-[10px] font-semibold leading-none" style={{ color: 'var(--text-muted)' }}>
+                {t.common.edit}
+              </span>
             </button>
             <button
               type="button"
               onClick={() => onSaveBean({ ...selectedBean, archived: !selectedBean.archived })}
+              title={selectedBean.archived ? t.beans.unarchive : t.beans.archive}
               aria-label={selectedBean.archived ? t.beans.unarchive : t.beans.archive}
-              className="w-11 h-11 rounded-xl border flex items-center justify-center cursor-pointer"
+              className="min-w-12 h-11 px-2.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer"
               style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
             >
               {selectedBean.archived ? (
-                <ArchiveRestore className="w-4 h-4" />
+                <ArchiveRestore className="w-3.5 h-3.5" />
               ) : (
-                <Archive className="w-4 h-4" />
+                <Archive className="w-3.5 h-3.5" />
               )}
+              <span className="text-[10px] font-semibold leading-none" style={{ color: 'var(--text-muted)' }}>
+                {selectedBean.archived ? t.beans.activeTab : t.beans.archivedTab}
+              </span>
             </button>
             <button
               type="button"
@@ -186,15 +194,19 @@ export function BeansView({
                   onSelectBean(null);
                 }
               }}
+              title={t.common.delete}
               aria-label={t.common.delete}
-              className="w-11 h-11 rounded-xl border flex items-center justify-center cursor-pointer"
+              className="min-w-12 h-11 px-2.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer"
               style={{
                 backgroundColor: 'var(--surface)',
                 borderColor: 'var(--border)',
                 color: 'var(--danger)',
               }}
             >
-              <Trash2 className="w-4 h-4" />
+              <Trash2 className="w-3.5 h-3.5" />
+              <span className="text-[10px] font-semibold leading-none">
+                {t.common.delete}
+              </span>
             </button>
           </div>
         </div>

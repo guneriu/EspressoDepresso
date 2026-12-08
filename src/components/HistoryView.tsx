@@ -168,6 +168,7 @@ export function HistoryView({
                           onDeleteShot(shot.id);
                         }
                       }}
+                      title={t.common.delete}
                       aria-label={t.common.delete}
                       className="p-2 rounded-xl border cursor-pointer"
                       style={{

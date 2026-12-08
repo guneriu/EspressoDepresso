@@ -85,6 +85,7 @@ export function ModalDialog({
           <button
             type="button"
             onClick={() => dialogRef.current?.close()}
+            title={closeLabel}
             aria-label={closeLabel}
             className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors"
             style={{ backgroundColor: 'var(--surface-2)', color: 'var(--text-muted)' }}

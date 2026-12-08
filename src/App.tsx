@@ -316,6 +316,7 @@ export function App() {
         <button
           type="button"
           onClick={() => setLang(lang === 'en' ? 'tr' : 'en')}
+          title={t.settings.language}
           aria-label="Toggle language EN/TR"
           className="px-3 min-h-9 rounded-xl text-xs font-extrabold uppercase border cursor-pointer shrink-0 active:scale-95 transition-transform"
           style={{
