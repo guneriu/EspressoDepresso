@@ -414,17 +414,52 @@ export function getDialInAdvice(
         };
   }
 
-  // Step 7: Balanced (<= 3★) — room to polish
+  // Step 7: Balanced with defect tags or <= 7/10 — targeted polish
   if (shot.tasteBalance === 'balanced') {
+    if (shot.tags.includes('astringent')) {
+      const shorterYield = Math.max(
+        doseRelativeYieldFloor,
+        Math.round(Math.min(shot.yieldG - 3, shot.doseG * 1.8)),
+      );
+      const shorterPi = Math.max(4, shot.preInfusionS - 2);
+      return lang === 'tr'
+        ? {
+            headline: `Dengeli ama burukluk (astringent) var (${shot.totalTimeS} sn)`,
+            suggestion: `Burukluk hafif fazla ekstraksiyon veya mikro kanallanma işaretidir — çıktıyı uzatmayın; ${shorterYield} g’a (1:${(shorterYield / shot.doseG).toFixed(1)}) kısaltın ve ön demlemeyi ${shorterPi} sn’ye düşürün.${driftNote}`,
+            severity: 'adjust',
+          }
+        : {
+            headline: `Balanced but astringent finish (${shot.totalTimeS} s)`,
+            suggestion: `Astringency points to slight over-extraction or micro-channeling — do NOT pull longer; shorten yield to ${shorterYield} g (1:${(shorterYield / shot.doseG).toFixed(1)}) and drop pre-infusion to ${shorterPi} s.${driftNote}`,
+            severity: 'adjust',
+          };
+    }
+
+    if (shot.tags.includes('thin')) {
+      const fine1 = moveGrind(-1);
+      const delta1 = fine1 - shot.grindSetting;
+      return lang === 'tr'
+        ? {
+            headline: `Dengeli ama gövde ince (${shot.totalTimeS} sn)`,
+            suggestion: `Daha yoğun/şurupsu gövde için ${grinderName} ayarını ${formatGrind(fine1, step)} (${formatDeltaGrind(delta1, step)}) inceltin veya çıktıyı 2–3 g kısaltın.${driftNote}`,
+            severity: 'adjust',
+          }
+        : {
+            headline: `Balanced but thin body (${shot.totalTimeS} s)`,
+            suggestion: `For heavier, syrupy body, nudge ${grinderName} finer to ${formatGrind(fine1, step)} (${formatDeltaGrind(delta1, step)}) or trim yield by 2–3 g.${driftNote}`,
+            severity: 'adjust',
+          };
+    }
+
     return lang === 'tr'
       ? {
-          headline: 'Dengeli ama ince ayar yapılabilir',
-          suggestion: `Öğütümü koruyup çıktıyı ±2 g oynayarak tatlılığı veya gövdeyi parlatabilirsin.${driftNote}`,
+          headline: 'Dengeli — ufak ince ayar yapılabilir',
+          suggestion: `Daha yoğun gövde için çıktıyı 2 g kısaltabilir, daha açık/tatlı profil için 2 g uzatabilirsin.${driftNote}`,
           severity: 'good',
         }
       : {
-          headline: 'Balanced, room to polish',
-          suggestion: `Keep grind steady and nudge yield ±2 g to dial in extra sweetness or body.${driftNote}`,
+          headline: 'Balanced — room to polish',
+          suggestion: `Keep grind steady: trim yield by 2 g for richer body, or add 2 g for extra clarity.${driftNote}`,
           severity: 'good',
         };
   }
