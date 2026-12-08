@@ -8,7 +8,6 @@ import {
   RotateCcw,
   Sparkles,
   Square,
-  Star,
   Timer,
   ArrowRight,
   Plus,
@@ -70,7 +69,7 @@ export function ShotLoggerView({
   const [totalTimeS, setTotalTimeS] = useState<number>(27);
   const [tasteBalance, setTasteBalance] = useState<TasteBalance>('balanced');
   const [tags, setTags] = useState<TasteTag[]>([]);
-  const [rating, setRating] = useState<number>(4);
+  const [rating, setRating] = useState<number>(7);
   const [notes, setNotes] = useState<string>('');
   const [prefillBadge, setPrefillBadge] = useState<'none' | 'last' | 'repeat'>('none');
 
@@ -99,7 +98,7 @@ export function ShotLoggerView({
     setTotalTimeS(repeatSourceShot.totalTimeS);
     setTasteBalance('balanced');
     setTags([]);
-    setRating(4);
+    setRating(7);
     setNotes('');
     setPrefillBadge('repeat');
     setSavedCoach(null);
@@ -768,27 +767,59 @@ export function ShotLoggerView({
           </div>
         </div>
 
-        {/* Rating + Notes */}
-        <div className="flex items-center justify-between pt-1">
-          <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            {t.logger.fields.rating}
-          </span>
-          <div className="flex items-center gap-1">
-            {[1, 2, 3, 4, 5].map((star) => (
-              <button
-                key={star}
-                type="button"
-                onClick={() => setRating(star)}
-                aria-label={`${star} / 5`}
-                className="p-1 cursor-pointer active:scale-90 transition-transform"
-              >
-                <Star
-                  className="w-7 h-7"
-                  fill={star <= rating ? 'var(--accent)' : 'none'}
-                  stroke={star <= rating ? 'var(--accent)' : 'var(--text-subtle)'}
-                />
-              </button>
-            ))}
+        {/* 1-10 Score Grid + Notes */}
+        <div className="space-y-2 pt-1">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+              {t.logger.fields.rating}
+            </span>
+            <span
+              className="text-sm font-extrabold tabular-nums px-2 py-0.5 rounded-lg"
+              style={{
+                backgroundColor:
+                  rating >= 8
+                    ? 'var(--success-soft)'
+                    : rating >= 5
+                      ? 'var(--accent-soft)'
+                      : 'var(--danger-soft)',
+                color:
+                  rating >= 8
+                    ? 'var(--success)'
+                    : rating >= 5
+                      ? 'var(--accent)'
+                      : 'var(--danger)',
+              }}
+            >
+              {rating} / 10
+            </span>
+          </div>
+          <div className="grid grid-cols-5 gap-1.5">
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((score) => {
+              const active = score === rating;
+              const activeBg =
+                score >= 8 ? 'var(--success)' : score >= 5 ? 'var(--accent)' : 'var(--danger)';
+              const activeText =
+                score >= 8
+                  ? 'var(--success-text)'
+                  : score >= 5
+                    ? 'var(--accent-text)'
+                    : 'var(--danger-text)';
+              return (
+                <button
+                  key={score}
+                  type="button"
+                  onClick={() => setRating(score)}
+                  aria-label={`${score} / 10`}
+                  className="h-11 rounded-xl text-sm font-extrabold tabular-nums cursor-pointer active:scale-95 transition-all"
+                  style={{
+                    backgroundColor: active ? activeBg : 'var(--surface-2)',
+                    color: active ? activeText : 'var(--text)',
+                  }}
+                >
+                  {score}
+                </button>
+              );
+            })}
           </div>
         </div>
 

@@ -257,7 +257,7 @@ export function TrendMiniChart({
             {t.enums.taste[selectedShot.tasteBalance].split(' ')[0]}
           </span>
           <span className="inline-flex items-center gap-0.5 font-bold">
-            {selectedShot.rating}
+            {selectedShot.rating}/10
             <Star className="w-3 h-3" fill="var(--accent)" stroke="var(--accent)" />
           </span>
         </div>

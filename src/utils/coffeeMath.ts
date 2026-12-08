@@ -69,12 +69,18 @@ export function getSweetSpotShot(bean: Bean, beanShots: Shot[]): Shot | null {
     const pinned = beanShots.find((s) => s.id === bean.pinnedShotId);
     if (pinned) return pinned;
   }
-  // Highest rating, prefer balanced taste, then most recent
+  // Prefer balanced taste with no defect tags, then highest rating, then most recent
   return [...beanShots].sort((a, b) => {
+    const aCleanBal =
+      a.tasteBalance === 'balanced' && !a.tags.includes('choked') && !a.tags.includes('gushed')
+        ? 1
+        : 0;
+    const bCleanBal =
+      b.tasteBalance === 'balanced' && !b.tags.includes('choked') && !b.tags.includes('gushed')
+        ? 1
+        : 0;
+    if (bCleanBal !== aCleanBal) return bCleanBal - aCleanBal;
     if (b.rating !== a.rating) return b.rating - a.rating;
-    const aBal = a.tasteBalance === 'balanced' ? 1 : 0;
-    const bBal = b.tasteBalance === 'balanced' ? 1 : 0;
-    if (bBal !== aBal) return bBal - aBal;
     return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
   })[0];
 }

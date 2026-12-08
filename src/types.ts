@@ -76,7 +76,7 @@ export interface Shot {
   totalTimeS: number;
   tasteBalance: TasteBalance;
   tags: TasteTag[];
-  rating: number; // 1-5
+  rating: number; // 1-10
   notes: string;
 }
 

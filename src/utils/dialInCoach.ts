@@ -303,14 +303,19 @@ export function getDialInAdvice(
     }
   }
 
-  // Step 5: Taste-over-Stopwatch — Balanced 4-5★ always wins over fast/slow warnings
-  if (shot.tasteBalance === 'balanced' && shot.rating >= 4) {
+  // Step 5: Taste-over-Stopwatch — Balanced + 8-10/10 + no defect tags always wins over time warnings
+  const hasDefectTag =
+    shot.tags.includes('astringent') ||
+    shot.tags.includes('choked') ||
+    shot.tags.includes('gushed');
+
+  if (shot.tasteBalance === 'balanced' && shot.rating >= 8 && !hasDefectTag) {
     const milkPolishEn =
-      isDark && withMilk && ratio > 2.15 && shot.rating === 4
+      isDark && withMilk && ratio > 2.15 && shot.rating <= 8
         ? ` For extra punch in milk, you could also test a tighter 1:1.8 (${Math.max(doseRelativeYieldFloor, Math.round(shot.doseG * 1.8))} g).`
         : '';
     const milkPolishTr =
-      isDark && withMilk && ratio > 2.15 && shot.rating === 4
+      isDark && withMilk && ratio > 2.15 && shot.rating <= 8
         ? ` Sütlü içecekte daha yoğun gövde için 1:1.8 (${Math.max(doseRelativeYieldFloor, Math.round(shot.doseG * 1.8))} g) de deneyebilirsin.`
         : '';
 

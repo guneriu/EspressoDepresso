@@ -274,15 +274,26 @@ export function HistoryView({
                       {machineName} · {grinderModel}
                     </span>
                   </span>
-                  <div className="flex items-center gap-0.5 shrink-0" aria-label={`${shot.rating} / 5`}>
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <Star
-                        key={n}
-                        className="w-3.5 h-3.5"
-                        fill={n <= shot.rating ? 'var(--accent)' : 'none'}
-                        stroke={n <= shot.rating ? 'var(--accent)' : 'var(--border-strong)'}
-                      />
-                    ))}
+                  <div
+                    className="inline-flex items-center gap-1 text-xs font-extrabold tabular-nums shrink-0 px-2 py-0.5 rounded-lg"
+                    style={{
+                      backgroundColor:
+                        shot.rating >= 8
+                          ? 'var(--success-soft)'
+                          : shot.rating >= 5
+                            ? 'var(--accent-soft)'
+                            : 'var(--danger-soft)',
+                      color:
+                        shot.rating >= 8
+                          ? 'var(--success)'
+                          : shot.rating >= 5
+                            ? 'var(--accent)'
+                            : 'var(--danger)',
+                    }}
+                    aria-label={`${shot.rating} / 10`}
+                  >
+                    <Star className="w-3 h-3 fill-current" />
+                    {shot.rating}/10
                   </div>
                 </div>
 

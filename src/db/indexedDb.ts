@@ -45,6 +45,7 @@ function getDb(): Promise<IDBPDatabase<PuckYeahDB>> {
 }
 
 const CLEANUP_FLAG = 'puckyeah-cleaned-test-data-v1';
+const RATING_MIGRATION_FLAG = 'puckyeah-rating-scale-10-v1';
 
 export async function loadAllData(): Promise<{
   equipment: EquipmentSetup | null;
@@ -68,12 +69,10 @@ export async function loadAllData(): Promise<{
     ]);
 
     const tx = db.transaction(['beans', 'shots'], 'readwrite');
-    let mutated = false;
 
     for (const shot of existingShots) {
       if (LEGACY_TEST_SHOT_IDS.has(shot.id)) {
         await tx.objectStore('shots').delete(shot.id);
-        mutated = true;
       }
     }
 
@@ -98,14 +97,41 @@ export async function loadAllData(): Promise<{
 
       if (changed) {
         await tx.objectStore('beans').put(updated);
-        mutated = true;
       }
     }
 
     await tx.done;
-    void mutated;
     try {
       localStorage.setItem(CLEANUP_FLAG, '1');
+    } catch {
+      // ignore
+    }
+  }
+
+  // One-time migration from 1-5 rating scale to 1-10 scale (only if all existing shots are <= 5)
+  let ratingMigrated = false;
+  try {
+    ratingMigrated = localStorage.getItem(RATING_MIGRATION_FLAG) === '1';
+  } catch {
+    ratingMigrated = false;
+  }
+
+  if (!ratingMigrated) {
+    const existingShots = await db.getAll('shots');
+    const needsScaleUp =
+      existingShots.length > 0 && existingShots.every((s) => s.rating >= 1 && s.rating <= 5);
+    if (needsScaleUp) {
+      const tx = db.transaction('shots', 'readwrite');
+      for (const shot of existingShots) {
+        await tx.objectStore('shots').put({
+          ...shot,
+          rating: Math.min(10, Math.max(1, Math.round(shot.rating * 2))),
+        });
+      }
+      await tx.done;
+    }
+    try {
+      localStorage.setItem(RATING_MIGRATION_FLAG, '1');
     } catch {
       // ignore
     }

@@ -453,7 +453,7 @@ export function BeansView({
                         </td>
                         <td>
                           <span className="inline-flex items-center gap-0.5 font-bold">
-                            {shot.rating}
+                            {shot.rating}/10
                             <Star className="w-3 h-3" fill="var(--accent)" stroke="var(--accent)" />
                           </span>
                         </td>

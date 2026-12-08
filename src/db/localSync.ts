@@ -3,6 +3,7 @@ import { loadAllData, replaceAllData } from './indexedDb';
 
 const SYNC_URL = './api/local-sync';
 const LAST_SYNC_KEY = 'puckyeah-local-sync-ts';
+const LOCAL_DIRTY_KEY = 'puckyeah-local-sync-dirty';
 
 interface LocalSyncPayload {
   version?: number;
@@ -24,6 +25,23 @@ function getLocalSyncTs(): string | null {
 function setLocalSyncTs(ts: string) {
   try {
     localStorage.setItem(LAST_SYNC_KEY, ts);
+  } catch {
+    // ignore
+  }
+}
+
+function isLocalDirty(): boolean {
+  try {
+    return localStorage.getItem(LOCAL_DIRTY_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setLocalDirty(dirty: boolean) {
+  try {
+    if (dirty) localStorage.setItem(LOCAL_DIRTY_KEY, '1');
+    else localStorage.removeItem(LOCAL_DIRTY_KEY);
   } catch {
     // ignore
   }
@@ -63,16 +81,22 @@ export async function pushCurrentDataToLocalSync(): Promise<boolean> {
       shots: local.shots,
     }),
   });
-  if (!res) return false;
+  if (!res) {
+    // Mark dirty so offline shots are merged & pushed on next reconnect
+    setLocalDirty(true);
+    return false;
+  }
   setLocalSyncTs(updatedAt);
+  setLocalDirty(false);
   return true;
 }
 
 /**
- * Pulls newer state from the Mac's Vite local LAN sync file into IndexedDB.
- * If the LAN file does not exist yet and local IndexedDB already has data,
- * seeds the LAN file from local IndexedDB so the phone immediately receives it.
- * Returns true if IndexedDB was updated from the server.
+ * Syncs IndexedDB with the Mac's Vite local LAN sync file.
+ * - If offline mutations occurred locally, merges unseen local shots into remote
+ *   and pushes the union back so offline phone shots are never lost.
+ * - Otherwise pulls newer remote state into IndexedDB.
+ * Returns true if IndexedDB was updated.
  */
 export async function syncWithLocalServer(): Promise<boolean> {
   const res = await fetchWithTimeout(SYNC_URL, { method: 'GET' });
@@ -91,7 +115,6 @@ export async function syncWithLocalServer(): Promise<boolean> {
     local.beans.length > 0 ||
     local.shots.length > 0;
 
-  // First run on Mac: local DB has data, LAN file is empty -> push local DB to LAN file
   if (remote.empty) {
     if (hasLocalData) {
       await pushCurrentDataToLocalSync();
@@ -100,6 +123,44 @@ export async function syncWithLocalServer(): Promise<boolean> {
   }
 
   if (!Array.isArray(remote.beans) || !Array.isArray(remote.shots)) {
+    return false;
+  }
+
+  // Detect shots logged locally (e.g. offline on phone) that remote doesn't have yet
+  const remoteShotIds = new Set(remote.shots.map((s) => s.id));
+  const unseenLocalShots = local.shots.filter((s) => !remoteShotIds.has(s.id));
+  const localHasUnpushed = isLocalDirty() || unseenLocalShots.length > 0;
+
+  if (localHasUnpushed && unseenLocalShots.length > 0) {
+    const mergedShots = [...unseenLocalShots, ...remote.shots].sort(
+      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+    );
+    const beanMap = new Map<string, Bean>();
+    for (const b of remote.beans) beanMap.set(b.id, b);
+    for (const b of local.beans) {
+      const existing = beanMap.get(b.id);
+      if (!existing) {
+        beanMap.set(b.id, b);
+      } else {
+        beanMap.set(b.id, {
+          ...existing,
+          ...b,
+          remainingG: Math.min(existing.remainingG, b.remainingG),
+        });
+      }
+    }
+    const mergedBeans = Array.from(beanMap.values());
+    await replaceAllData({
+      equipment: local.equipment ?? remote.equipment ?? null,
+      beans: mergedBeans,
+      shots: mergedShots,
+    });
+    await pushCurrentDataToLocalSync();
+    return true;
+  }
+
+  if (isLocalDirty()) {
+    await pushCurrentDataToLocalSync();
     return false;
   }
 
