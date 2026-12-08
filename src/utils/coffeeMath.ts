@@ -1,9 +1,9 @@
 import type { Bean, Language, Shot } from '../types';
 
-export function calcRatio(doseG: number, yieldG: number): string {
-  if (!doseG || doseG <= 0) return '1:0.0';
+export function calcRatio(doseG: number, yieldG: number, decimals = 1): string {
+  if (!doseG || doseG <= 0) return decimals === 2 ? '1:0.00' : '1:0.0';
   const ratio = yieldG / doseG;
-  return `1:${ratio.toFixed(1)}`;
+  return `1:${ratio.toFixed(decimals)}`;
 }
 
 export function calcRatioNumber(doseG: number, yieldG: number): number {

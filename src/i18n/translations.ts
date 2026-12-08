@@ -111,6 +111,7 @@ export interface Translations {
     trendTitle: string;
     trendGrind: string;
     trendTime: string;
+    trendHint: string;
     refTableTitle: string;
     tableCols: {
       date: string;
@@ -306,6 +307,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       trendTitle: 'Dial-In Trend',
       trendGrind: 'Grind',
       trendTime: 'Time (s)',
+      trendHint: '#1 oldest → latest · Tap a shot to inspect',
       refTableTitle: 'Fine-Tuning Reference Table',
       tableCols: {
         date: 'Date',
@@ -523,6 +525,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       trendTitle: 'Kalibrasyon Grafiği',
       trendGrind: 'Öğütüm',
       trendTime: 'Süre (sn)',
+      trendHint: '#1 en eski → en yeni · İncelemek için dokun',
       refTableTitle: 'İnce Ayar Referans Tablosu',
       tableCols: {
         date: 'Tarih',

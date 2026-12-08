@@ -303,7 +303,40 @@ export function getDialInAdvice(
     }
   }
 
-  // Step 5: Choked / Severely Slow Shot
+  // Step 5: Taste-over-Stopwatch — Balanced 4-5★ always wins over fast/slow warnings
+  if (shot.tasteBalance === 'balanced' && shot.rating >= 4) {
+    const milkPolishEn =
+      isDark && withMilk && ratio > 2.15 && shot.rating === 4
+        ? ` For extra punch in milk, you could also test a tighter 1:1.8 (${Math.max(doseRelativeYieldFloor, Math.round(shot.doseG * 1.8))} g).`
+        : '';
+    const milkPolishTr =
+      isDark && withMilk && ratio > 2.15 && shot.rating === 4
+        ? ` Sütlü içecekte daha yoğun gövde için 1:1.8 (${Math.max(doseRelativeYieldFloor, Math.round(shot.doseG * 1.8))} g) de deneyebilirsin.`
+        : '';
+
+    const turboNoteEn =
+      timeError <= -5
+        ? ` (Fast turbo-style pull at ${shot.totalTimeS} s — if you want thicker body, try ${formatGrind(moveGrind(-1), step)} or a shorter 1:1.8 yield.)`
+        : '';
+    const turboNoteTr =
+      timeError <= -5
+        ? ` (${shot.totalTimeS} sn ile hızlı/turbo tarzı akış — daha yoğun gövde istersen ${formatGrind(moveGrind(-1), step)} veya 1:1.8 oranı deneyebilirsin.)`
+        : '';
+
+    return lang === 'tr'
+      ? {
+          headline: 'Tatlı noktaya ulaştın!',
+          suggestion: `Bu reçeteyi (${grinderName} ${formatGrind(shot.grindSetting, step)} · ${shot.doseG}g→${shot.yieldG}g · ${shot.preInfusionS}sn ÖD · ${shot.totalTimeS}sn) çekirdek tablosunda sabitleyip tek dokunuşla tekrarlayabilirsin.${turboNoteTr}${milkPolishTr}${driftNote}`,
+          severity: 'good',
+        }
+      : {
+          headline: 'Dialed in — Sweet Spot!',
+          suggestion: `Pin this recipe (${grinderName} ${formatGrind(shot.grindSetting, step)} · ${shot.doseG}g→${shot.yieldG}g · ${shot.preInfusionS}s PI · ${shot.totalTimeS}s) in the bean table and use 1-tap Repeat.${turboNoteEn}${milkPolishEn}${driftNote}`,
+          severity: 'good',
+        };
+  }
+
+  // Step 6: Choked / Severely Slow Shot
   if (shot.tags.includes('choked') || timeError >= 12) {
     const { nextGrind, method } = solveNextGrind();
     const delta = nextGrind - shot.grindSetting;
@@ -376,31 +409,8 @@ export function getDialInAdvice(
         };
   }
 
-  // Step 7: Balanced / Sweet
+  // Step 7: Balanced (<= 3★) — room to polish
   if (shot.tasteBalance === 'balanced') {
-    if (shot.rating >= 4) {
-      const milkPolishEn =
-        isDark && withMilk && ratio > 2.15 && shot.rating === 4
-          ? ` For extra punch in milk, you could also test a tighter 1:1.8 (${Math.max(doseRelativeYieldFloor, Math.round(shot.doseG * 1.8))} g).`
-          : '';
-      const milkPolishTr =
-        isDark && withMilk && ratio > 2.15 && shot.rating === 4
-          ? ` Sütlü içecekte daha yoğun gövde için 1:1.8 (${Math.max(doseRelativeYieldFloor, Math.round(shot.doseG * 1.8))} g) de deneyebilirsin.`
-          : '';
-
-      return lang === 'tr'
-        ? {
-            headline: 'Tatlı noktaya ulaştın!',
-            suggestion: `Bu reçeteyi (${grinderName} ${formatGrind(shot.grindSetting, step)} · ${shot.doseG}g→${shot.yieldG}g · ${shot.preInfusionS}sn ÖD · ${shot.totalTimeS}sn) çekirdek tablosunda sabitleyip tek dokunuşla tekrarlayabilirsin.${milkPolishTr}${driftNote}`,
-            severity: 'good',
-          }
-        : {
-            headline: 'Dialed in — Sweet Spot!',
-            suggestion: `Pin this recipe (${grinderName} ${formatGrind(shot.grindSetting, step)} · ${shot.doseG}g→${shot.yieldG}g · ${shot.preInfusionS}s PI · ${shot.totalTimeS}s) in the bean table and use 1-tap Repeat.${milkPolishEn}${driftNote}`,
-            severity: 'good',
-          };
-    }
-
     return lang === 'tr'
       ? {
           headline: 'Dengeli ama ince ayar yapılabilir',

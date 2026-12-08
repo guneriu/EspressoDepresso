@@ -538,38 +538,63 @@ export function ShotLoggerView({
           label={t.logger.fields.yield}
           value={yieldG}
           onChange={setYieldG}
-          step={1}
+          step={0.5}
           min={10}
           max={120}
           unit="g"
-          precision={0}
+          precision={1}
         />
       </div>
 
-      {/* Live Ratio & Flow Summary Pill */}
+      {/* Live Ratio & Flow Summary + 1-Tap Target Ratio Presets */}
       <div
-        className="rounded-2xl px-4 py-3 border flex items-center justify-around text-center"
+        className="rounded-2xl p-3.5 border space-y-2.5"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
-        <div>
-          <div className="text-[11px] uppercase tracking-wider font-bold" style={{ color: 'var(--text-muted)' }}>
-            {t.logger.fields.ratio}
+        <div className="flex items-center justify-around text-center">
+          <div>
+            <div className="text-[11px] uppercase tracking-wider font-bold" style={{ color: 'var(--text-muted)' }}>
+              {t.logger.fields.ratio}
+            </div>
+            <div className="text-xl font-extrabold tabular-nums mt-0.5" style={{ color: 'var(--accent)' }}>
+              {calcRatio(doseG, yieldG, 2)}
+            </div>
           </div>
-          <div className="text-xl font-extrabold tabular-nums mt-0.5" style={{ color: 'var(--accent)' }}>
-            {calcRatio(doseG, yieldG)}
+          <div className="w-px h-8" style={{ backgroundColor: 'var(--border)' }} />
+          <div>
+            <div className="text-[11px] uppercase tracking-wider font-bold" style={{ color: 'var(--text-muted)' }}>
+              {t.logger.fields.flow}
+            </div>
+            <div className="text-xl font-extrabold tabular-nums mt-0.5">
+              {calcFlowRate(yieldG, totalTimeS)}{' '}
+              <span className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
+                g/s
+              </span>
+            </div>
           </div>
         </div>
-        <div className="w-px h-8" style={{ backgroundColor: 'var(--border)' }} />
-        <div>
-          <div className="text-[11px] uppercase tracking-wider font-bold" style={{ color: 'var(--text-muted)' }}>
-            {t.logger.fields.flow}
-          </div>
-          <div className="text-xl font-extrabold tabular-nums mt-0.5">
-            {calcFlowRate(yieldG, totalTimeS)}{' '}
-            <span className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
-              g/s
-            </span>
-          </div>
+
+        <div className="grid grid-cols-4 gap-1.5 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
+          {[1.8, 2.0, 2.2, 2.5].map((targetRatio) => {
+            const currentRatio = doseG > 0 ? yieldG / doseG : 0;
+            const isActive = Math.abs(currentRatio - targetRatio) < 0.04;
+            const targetYield = Number((doseG * targetRatio).toFixed(1));
+            return (
+              <button
+                key={targetRatio}
+                type="button"
+                onClick={() => setYieldG(targetYield)}
+                className="py-1.5 px-1 rounded-xl text-[11px] font-bold tabular-nums cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: isActive ? 'var(--accent-soft)' : 'var(--surface-2)',
+                  color: isActive ? 'var(--accent)' : 'var(--text-muted)',
+                  border: isActive ? '1px solid var(--accent)' : '1px solid transparent',
+                }}
+              >
+                1:{targetRatio.toFixed(1)}
+              </button>
+            );
+          })}
         </div>
       </div>
 

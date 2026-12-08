@@ -328,8 +328,12 @@ export function BeansView({
         {beanShots.length >= 2 && (
           <TrendMiniChart
             shots={beanShots}
+            sweetSpotId={sweetSpot?.id}
             grindLabel={t.beans.trendGrind}
             timeLabel={t.beans.trendTime}
+            hintLabel={t.beans.trendHint}
+            t={t}
+            lang={lang}
           />
         )}
 
@@ -398,6 +402,9 @@ export function BeansView({
                             >
                               <Pin className="w-3.5 h-3.5" fill={isPinned ? 'currentColor' : 'none'} />
                             </button>
+                            <span className="text-[11px] font-bold" style={{ color: 'var(--accent)' }}>
+                              #{beanShots.length - idx}
+                            </span>
                             <span>{formatShortDate(shot.timestamp, lang)}</span>
                           </div>
                         </th>
