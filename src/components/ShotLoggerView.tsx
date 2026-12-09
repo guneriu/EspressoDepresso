@@ -42,6 +42,49 @@ interface ShotLoggerViewProps {
 }
 
 const ALL_TAGS: TasteTag[] = ['thin', 'syrupy', 'astringent', 'choked', 'gushed', 'with-milk'];
+const DRAFT_KEY = 'puckyeah-shot-draft-v1';
+
+interface ShotDraft {
+  beanId: string;
+  grindSetting: number;
+  doseG: number;
+  yieldG: number;
+  basket: BasketType;
+  pullMode: PullMode;
+  preInfusionS: number;
+  firstDripS: number;
+  totalTimeS: number;
+  tasteBalance: TasteBalance;
+  tags: TasteTag[];
+  rating: number;
+  notes: string;
+  timerRunning: boolean;
+  timerStartedAt: number;
+  elapsedMs: number;
+  piMarked: boolean;
+  dripMarked: boolean;
+  dirty: boolean;
+}
+
+function loadShotDraft(): ShotDraft | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ShotDraft;
+    if (!parsed || typeof parsed.grindSetting !== 'number') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function clearShotDraft() {
+  try {
+    localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 export function ShotLoggerView({
   beans,
@@ -56,33 +99,58 @@ export function ShotLoggerView({
   lang,
 }: ShotLoggerViewProps) {
   const activeBeans = useMemo(() => beans.filter((b) => !b.archived), [beans]);
-  const defaultBeanId = repeatSourceShot?.beanId ?? activeBeans[0]?.id ?? beans[0]?.id ?? '';
+  const initialDraft = useMemo(() => (repeatSourceShot ? null : loadShotDraft()), [repeatSourceShot]);
+  const defaultBeanId =
+    repeatSourceShot?.beanId ??
+    (initialDraft?.beanId && beans.some((b) => b.id === initialDraft.beanId)
+      ? initialDraft.beanId
+      : undefined) ??
+    activeBeans[0]?.id ??
+    beans[0]?.id ??
+    '';
 
   const [beanId, setBeanId] = useState<string>(defaultBeanId);
-  const [grindSetting, setGrindSetting] = useState<number>(26.5);
-  const [doseG, setDoseG] = useState<number>(18.0);
-  const [yieldG, setYieldG] = useState<number>(36);
-  const [basket, setBasket] = useState<BasketType>('2-cup');
-  const [pullMode, setPullMode] = useState<PullMode>('manual');
-  const [preInfusionS, setPreInfusionS] = useState<number>(6);
-  const [firstDripS, setFirstDripS] = useState<number>(8);
-  const [totalTimeS, setTotalTimeS] = useState<number>(27);
-  const [tasteBalance, setTasteBalance] = useState<TasteBalance>('balanced');
-  const [tags, setTags] = useState<TasteTag[]>([]);
-  const [rating, setRating] = useState<number>(7);
-  const [notes, setNotes] = useState<string>('');
-  const [prefillBadge, setPrefillBadge] = useState<'none' | 'last' | 'repeat'>('none');
+  const [grindSetting, setGrindSetting] = useState<number>(initialDraft?.grindSetting ?? 26.5);
+  const [doseG, setDoseG] = useState<number>(initialDraft?.doseG ?? 18.0);
+  const [yieldG, setYieldG] = useState<number>(initialDraft?.yieldG ?? 36);
+  const [basket, setBasket] = useState<BasketType>(initialDraft?.basket ?? '2-cup');
+  const [pullMode, setPullMode] = useState<PullMode>(initialDraft?.pullMode ?? 'manual');
+  const [preInfusionS, setPreInfusionS] = useState<number>(initialDraft?.preInfusionS ?? 6);
+  const [firstDripS, setFirstDripS] = useState<number>(initialDraft?.firstDripS ?? 8);
+  const [totalTimeS, setTotalTimeS] = useState<number>(initialDraft?.totalTimeS ?? 27);
+  const [tasteBalance, setTasteBalance] = useState<TasteBalance>(
+    initialDraft?.tasteBalance ?? 'balanced',
+  );
+  const [tags, setTags] = useState<TasteTag[]>(initialDraft?.tags ?? []);
+  const [rating, setRating] = useState<number>(initialDraft?.rating ?? 7);
+  const [notes, setNotes] = useState<string>(initialDraft?.notes ?? '');
+  const [prefillBadge, setPrefillBadge] = useState<'none' | 'last' | 'repeat' | 'draft'>(
+    initialDraft?.dirty ? 'draft' : 'none',
+  );
+  const [isDraftDirty, setIsDraftDirty] = useState<boolean>(Boolean(initialDraft?.dirty));
 
   // Post-save Coach state
   const [savedCoach, setSavedCoach] = useState<{ advice: CoachAdvice; shot: Shot } | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
 
-  // 3-Stage Live Timer state
-  const [timerRunning, setTimerRunning] = useState(false);
-  const [elapsedMs, setElapsedMs] = useState(0);
-  const [piMarked, setPiMarked] = useState(false);
-  const [dripMarked, setDripMarked] = useState(false);
-  const startTimeRef = useRef<number>(0);
+  // 3-Stage Live Timer state (restored seamlessly even across reloads)
+  const [timerRunning, setTimerRunning] = useState<boolean>(Boolean(initialDraft?.timerRunning));
+  const [elapsedMs, setElapsedMs] = useState<number>(() => {
+    if (!initialDraft) return 0;
+    if (initialDraft.timerRunning && initialDraft.timerStartedAt > 0) {
+      return Math.max(0, Date.now() - initialDraft.timerStartedAt);
+    }
+    return initialDraft.elapsedMs ?? 0;
+  });
+  const [piMarked, setPiMarked] = useState<boolean>(Boolean(initialDraft?.piMarked));
+  const [dripMarked, setDripMarked] = useState<boolean>(Boolean(initialDraft?.dripMarked));
+  const startTimeRef = useRef<number>(
+    initialDraft?.timerRunning && initialDraft.timerStartedAt > 0
+      ? initialDraft.timerStartedAt
+      : initialDraft?.elapsedMs
+        ? Date.now() - initialDraft.elapsedMs
+        : 0,
+  );
 
   // Pre-fill when repeatSourceShot changes
   useEffect(() => {
@@ -101,7 +169,12 @@ export function ShotLoggerView({
     setRating(7);
     setNotes('');
     setPrefillBadge('repeat');
+    setIsDraftDirty(true);
     setSavedCoach(null);
+    setTimerRunning(false);
+    setElapsedMs(0);
+    setPiMarked(false);
+    setDripMarked(false);
   }, [repeatSourceShot]);
 
   // Ensure valid beanId if beans change
@@ -129,14 +202,64 @@ export function ShotLoggerView({
     }
   };
 
-  // Initial auto pre-fill on first mount if no repeatSourceShot
-  const didInitRef = useRef(false);
+  // Initial auto pre-fill on first mount if no repeatSourceShot and no saved draft
+  const didInitRef = useRef(Boolean(initialDraft?.dirty));
   useEffect(() => {
     if (!didInitRef.current && beanId && !repeatSourceShot) {
       didInitRef.current = true;
       applyLastShotForBean(beanId);
     }
   }, [beanId, repeatSourceShot, shots]);
+
+  // Auto-persist unsaved shot draft to localStorage so mobile reloads never lose data
+  useEffect(() => {
+    if (!beanId) return;
+    const draft: ShotDraft = {
+      beanId,
+      grindSetting,
+      doseG,
+      yieldG,
+      basket,
+      pullMode,
+      preInfusionS,
+      firstDripS,
+      totalTimeS,
+      tasteBalance,
+      tags,
+      rating,
+      notes,
+      timerRunning,
+      timerStartedAt: timerRunning ? startTimeRef.current : 0,
+      elapsedMs,
+      piMarked,
+      dripMarked,
+      dirty: isDraftDirty || timerRunning || elapsedMs > 0 || notes.length > 0 || tags.length > 0,
+    };
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+      // ignore
+    }
+  }, [
+    beanId,
+    grindSetting,
+    doseG,
+    yieldG,
+    basket,
+    pullMode,
+    preInfusionS,
+    firstDripS,
+    totalTimeS,
+    tasteBalance,
+    tags,
+    rating,
+    notes,
+    timerRunning,
+    elapsedMs,
+    piMarked,
+    dripMarked,
+    isDraftDirty,
+  ]);
 
   // Timer tick
   useEffect(() => {
@@ -147,11 +270,10 @@ export function ShotLoggerView({
     return () => window.clearInterval(id);
   }, [timerRunning]);
 
-  const handleTimerStart = () => {
-    startTimeRef.current = Date.now();
-    setElapsedMs(0);
-    setPiMarked(false);
-    setDripMarked(false);
+  const handleTimerStartOrResume = () => {
+    // If paused with elapsedMs > 0, RESUME from current count instead of wiping to 0!
+    startTimeRef.current = Date.now() - elapsedMs;
+    setIsDraftDirty(true);
     setTimerRunning(true);
   };
 
@@ -159,18 +281,22 @@ export function ShotLoggerView({
     const sec = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
     setPreInfusionS(sec);
     setPiMarked(true);
+    setIsDraftDirty(true);
   };
 
   const handleMarkFirstDrip = () => {
     const sec = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
     setFirstDripS(sec);
     setDripMarked(true);
+    setIsDraftDirty(true);
   };
 
   const handleTimerStop = () => {
     const sec = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
     setTimerRunning(false);
+    setElapsedMs(Date.now() - startTimeRef.current);
     setTotalTimeS(sec);
+    setIsDraftDirty(true);
   };
 
   const handleTimerReset = () => {
@@ -178,9 +304,13 @@ export function ShotLoggerView({
     setElapsedMs(0);
     setPiMarked(false);
     setDripMarked(false);
+    startTimeRef.current = 0;
   };
 
+  const markDirty = () => setIsDraftDirty(true);
+
   const toggleTag = (tag: TasteTag) => {
+    markDirty();
     setTags((prev) => (prev.includes(tag) ? prev.filter((x) => x !== tag) : [...prev, tag]));
   };
 
@@ -215,6 +345,9 @@ export function ShotLoggerView({
     await onSaveShot(newShot);
     onClearRepeatSource();
     handleTimerReset();
+    clearShotDraft();
+    setIsDraftDirty(false);
+    setPrefillBadge('last');
 
     const selectedBean = beans.find((b) => b.id === beanId);
     const advice = getDialInAdvice(newShot, selectedBean, equipment, lang, shots);
@@ -336,7 +469,9 @@ export function ShotLoggerView({
             >
               {prefillBadge === 'repeat'
                 ? t.logger.prefilledFromRepeat
-                : t.logger.prefilledFromLast}
+                : prefillBadge === 'draft'
+                  ? t.logger.draftRestored
+                  : t.logger.prefilledFromLast}
             </span>
           )}
         </div>
@@ -452,12 +587,12 @@ export function ShotLoggerView({
           {!timerRunning ? (
             <button
               type="button"
-              onClick={handleTimerStart}
+              onClick={handleTimerStartOrResume}
               className="h-14 px-5 rounded-2xl font-bold text-base flex items-center gap-2 active:scale-95 transition-transform cursor-pointer shadow-sm"
               style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-text)' }}
             >
               <Play className="w-5 h-5 fill-current" />
-              {t.logger.timer.start}
+              {elapsedMs > 0 ? t.logger.timer.resume : t.logger.timer.start}
             </button>
           ) : (
             <button
@@ -512,7 +647,10 @@ export function ShotLoggerView({
         label={t.logger.fields.grind}
         sublabel={`${equipment.grinder.model} (±${equipment.grinder.stepSize})`}
         value={grindSetting}
-        onChange={setGrindSetting}
+        onChange={(v) => {
+          setGrindSetting(v);
+          markDirty();
+        }}
         step={equipment.grinder.stepSize}
         min={equipment.grinder.dialMin}
         max={equipment.grinder.dialMax}
@@ -525,7 +663,10 @@ export function ShotLoggerView({
           variant="stacked"
           label={t.logger.fields.dose}
           value={doseG}
-          onChange={setDoseG}
+          onChange={(v) => {
+            setDoseG(v);
+            markDirty();
+          }}
           step={0.1}
           min={6}
           max={30}
@@ -536,7 +677,10 @@ export function ShotLoggerView({
           variant="stacked"
           label={t.logger.fields.yield}
           value={yieldG}
-          onChange={setYieldG}
+          onChange={(v) => {
+            setYieldG(v);
+            markDirty();
+          }}
           step={0.5}
           min={10}
           max={120}
@@ -610,7 +754,10 @@ export function ShotLoggerView({
             variant="row"
             label={t.logger.fields.preInfusion}
             value={preInfusionS}
-            onChange={setPreInfusionS}
+            onChange={(v) => {
+              setPreInfusionS(v);
+              markDirty();
+            }}
             step={1}
             min={0}
             max={30}
@@ -623,7 +770,10 @@ export function ShotLoggerView({
             variant="row"
             label={t.logger.fields.firstDrip}
             value={firstDripS}
-            onChange={setFirstDripS}
+            onChange={(v) => {
+              setFirstDripS(v);
+              markDirty();
+            }}
             step={1}
             min={0}
             max={30}
@@ -636,7 +786,10 @@ export function ShotLoggerView({
             variant="row"
             label={t.logger.fields.totalTime}
             value={totalTimeS}
-            onChange={setTotalTimeS}
+            onChange={(v) => {
+              setTotalTimeS(v);
+              markDirty();
+            }}
             step={1}
             min={5}
             max={120}
@@ -727,7 +880,10 @@ export function ShotLoggerView({
                 <button
                   key={tb}
                   type="button"
-                  onClick={() => setTasteBalance(tb)}
+                  onClick={() => {
+                    setTasteBalance(tb);
+                    markDirty();
+                  }}
                   className="min-h-12 py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center text-center leading-tight cursor-pointer transition-all active:scale-95"
                   style={{
                     backgroundColor: active ? activeBg : 'var(--surface-2)',
@@ -808,7 +964,10 @@ export function ShotLoggerView({
                 <button
                   key={score}
                   type="button"
-                  onClick={() => setRating(score)}
+                  onClick={() => {
+                    setRating(score);
+                    markDirty();
+                  }}
                   aria-label={`${score} / 10`}
                   className="h-11 rounded-xl text-sm font-extrabold tabular-nums cursor-pointer active:scale-95 transition-all"
                   style={{

@@ -86,17 +86,24 @@ export function App() {
   const t = TRANSLATIONS[lang];
   const liveCaffeine = useMemo(() => computeCaffeineSnapshot(shots, beans), [shots, beans]);
 
-  // Hydrate from IndexedDB, then pull newer state from local LAN sync if available
+  // Hydrate instantly from IndexedDB (0ms offline-first), then sync in background on LAN
   useEffect(() => {
     let active = true;
     (async () => {
-      await syncWithLocalServer();
-      const data = await loadAllData();
+      const localData = await loadAllData();
       if (!active) return;
-      setEquipment(data.equipment);
-      setBeans(data.beans);
-      setShots(data.shots);
+      setEquipment(localData.equipment);
+      setBeans(localData.beans);
+      setShots(localData.shots);
       setHydrated(true);
+
+      const updated = await syncWithLocalServer();
+      if (!active || !updated) return;
+      const syncedData = await loadAllData();
+      if (!active) return;
+      setEquipment(syncedData.equipment);
+      setBeans(syncedData.beans);
+      setShots(syncedData.shots);
     })();
     return () => {
       active = false;

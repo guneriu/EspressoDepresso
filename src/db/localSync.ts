@@ -5,6 +5,18 @@ const SYNC_URL = './api/local-sync';
 const LAST_SYNC_KEY = 'puckyeah-local-sync-ts';
 const LOCAL_DIRTY_KEY = 'puckyeah-local-sync-dirty';
 
+function isLocalLanHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const h = window.location.hostname;
+  return (
+    h === 'localhost' ||
+    h === '127.0.0.1' ||
+    h.startsWith('192.168.') ||
+    h.startsWith('10.') ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+  );
+}
+
 interface LocalSyncPayload {
   version?: number;
   updatedAt: string;
@@ -68,6 +80,7 @@ async function fetchWithTimeout(url: string, init?: RequestInit, timeoutMs = 150
 }
 
 export async function pushCurrentDataToLocalSync(): Promise<boolean> {
+  if (!isLocalLanHost()) return false;
   const local = await loadAllData();
   const updatedAt = new Date().toISOString();
   const res = await fetchWithTimeout(SYNC_URL, {
@@ -99,6 +112,7 @@ export async function pushCurrentDataToLocalSync(): Promise<boolean> {
  * Returns true if IndexedDB was updated.
  */
 export async function syncWithLocalServer(): Promise<boolean> {
+  if (!isLocalLanHost()) return false;
   const res = await fetchWithTimeout(SYNC_URL, { method: 'GET' });
   if (!res) return false;
 

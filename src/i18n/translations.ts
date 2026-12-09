@@ -51,9 +51,11 @@ export interface Translations {
     addFirstBean: string;
     prefilledFromLast: string;
     prefilledFromRepeat: string;
+    draftRestored: string;
     timer: {
       title: string;
       start: string;
+      resume: string;
       markPi: string;
       markFirstDrip: string;
       stop: string;
@@ -272,9 +274,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       addFirstBean: 'Add your first bean',
       prefilledFromLast: 'Auto-filled from last shot',
       prefilledFromRepeat: 'Pre-filled via Repeat',
+      draftRestored: 'Unsaved draft restored',
       timer: {
         title: '3-Stage Shot Timer',
         start: 'Start Pull',
+        resume: 'Resume',
         markPi: 'End Pre-Infusion',
         markFirstDrip: 'First Drip',
         stop: 'Stop Shot',
@@ -515,9 +519,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       addFirstBean: 'İlk çekirdeğini ekle',
       prefilledFromLast: 'Son shot verileriyle dolduruldu',
       prefilledFromRepeat: 'Tekrarla ile dolduruldu',
+      draftRestored: 'Kaydedilmemiş taslak geri yüklendi',
       timer: {
         title: '3 Aşamalı Shot Kronometresi',
         start: 'Başlat',
+        resume: 'Devam Et',
         markPi: 'Ön Demleme Bitti',
         markFirstDrip: 'İlk Damla',
         stop: 'Durdur',
