@@ -50,12 +50,20 @@ Run `make help` to see all available commands:
 | `make check` | Run type-check + production build verification |
 | `make clean` | Remove `dist/` and TypeScript build info |
 
-## Static Hosting Deployment
+## Cloudflare Pages Deployment (Free HTTPS PWA)
 
-`vite.config.ts` uses `base: './'`, so `dist/` deploys cleanly to any static host with zero backend:
+`vite.config.ts` uses `base: './'` and `public/_redirects` handles SPA routing, so you can deploy to **Cloudflare Pages** in either of two ways:
 
-- **Cloudflare Pages / Netlify:** Build command `npm run build`, output directory `dist`.
-- **GitHub Pages:** Publish the contents of `dist/` via GitHub Actions or `gh-pages`.
+1. **Direct Git Integration (Easiest — 0 secrets needed):**
+   - In Cloudflare Dashboard → **Workers & Pages → Create → Pages → Connect to Git** → select `guneriu/EspressoDepresso`.
+   - **Build command:** `npm run build`
+   - **Build output directory:** `dist`
+2. **GitHub Actions CI/CD (`.github/workflows/deploy-cloudflare.yml`):**
+   - Create a Pages project named `espressodepresso` in Cloudflare.
+   - Add two GitHub Repository Secrets under **Settings → Secrets and variables → Actions**:
+     - `CLOUDFLARE_API_TOKEN` (Cloudflare API token with *Cloudflare Pages: Edit* permission)
+     - `CLOUDFLARE_ACCOUNT_ID` (from your Cloudflare dashboard URL / sidebar)
+   - Every push to `main` will type-check, build, and deploy automatically.
 
 ## Documentation
 
