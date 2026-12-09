@@ -61,13 +61,13 @@ export function SettingsView({
   const handleExportJson = async () => {
     const payload = await exportJsonBackup();
     const date = new Date().toISOString().slice(0, 10);
-    downloadBlob(JSON.stringify(payload, null, 2), `puckyeah-backup-${date}.json`, 'application/json');
+    downloadBlob(JSON.stringify(payload, null, 2), `espressodepresso-backup-${date}.json`, 'application/json');
   };
 
   const handleExportCsv = () => {
     const csv = buildShotsCsv(shots, beans);
     const date = new Date().toISOString().slice(0, 10);
-    downloadBlob(csv, `puckyeah-shots-${date}.csv`, 'text/csv;charset=utf-8');
+    downloadBlob(csv, `espressodepresso-shots-${date}.csv`, 'text/csv;charset=utf-8');
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {

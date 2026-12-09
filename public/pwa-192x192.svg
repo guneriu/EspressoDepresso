@@ -1,18 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#231B15"/>
-      <stop offset="100%" stop-color="#130F0C"/>
+      <stop offset="0%" stop-color="#171c28"/>
+      <stop offset="100%" stop-color="#0f1219"/>
     </linearGradient>
-    <linearGradient id="crema" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#E5A25D"/>
-      <stop offset="100%" stop-color="#B86B2B"/>
+    <linearGradient id="copper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f58f6a"/>
+      <stop offset="100%" stop-color="#d85b35"/>
     </linearGradient>
   </defs>
   <rect width="192" height="192" rx="42" fill="url(#bg)"/>
-  <circle cx="96" cy="90" r="51" fill="none" stroke="url(#crema)" stroke-width="10"/>
-  <circle cx="96" cy="90" r="33" fill="#2E2219"/>
-  <path d="M79 88c5-10 13-14 21-14 9 0 15 6 15 14s-6 15-17 15c-8 0-14-4-19-15z" fill="url(#crema)" opacity="0.9"/>
-  <rect x="137" y="81" width="37" height="16" rx="8" fill="url(#crema)"/>
-  <path d="M84 147h24" stroke="#E5A25D" stroke-width="7" stroke-linecap="round"/>
+  <path d="M74 58c0-8 7-9 7-17M96 54c0-8 7-9 7-17M118 58c0-8 7-9 7-17" fill="none" stroke="#45c48c" stroke-width="6" stroke-linecap="round"/>
+  <path d="M52 72h80v44c0 20-16 36-36 36h-8c-20 0-36-16-36-36V72z" fill="url(#copper)"/>
+  <path d="M132 82h12c10 0 17 8 17 17s-7 17-17 17h-12" fill="none" stroke="url(#copper)" stroke-width="9" stroke-linecap="round"/>
+  <path d="M48 160h88" stroke="#eef2f7" stroke-width="7" stroke-linecap="round" opacity="0.9"/>
 </svg>

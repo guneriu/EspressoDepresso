@@ -310,8 +310,8 @@ export function App() {
         }}
       >
         <div className="min-w-0 flex items-center gap-2">
-          <span className="text-lg font-extrabold tracking-tight shrink-0" style={{ color: 'var(--accent)' }}>
-            {t.appName}
+          <span className="brand-wordmark text-lg shrink-0" style={{ color: 'var(--text)' }}>
+            Espresso<span style={{ color: 'var(--accent)' }}>Depresso</span>
           </span>
           <span
             className="text-[11px] font-semibold px-2.5 py-1 rounded-full truncate"

@@ -1,18 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#231B15"/>
-      <stop offset="100%" stop-color="#130F0C"/>
+      <stop offset="0%" stop-color="#171c28"/>
+      <stop offset="100%" stop-color="#0f1219"/>
     </linearGradient>
-    <linearGradient id="crema" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#E5A25D"/>
-      <stop offset="100%" stop-color="#B86B2B"/>
+    <linearGradient id="copper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f58f6a"/>
+      <stop offset="100%" stop-color="#d85b35"/>
     </linearGradient>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <circle cx="256" cy="240" r="136" fill="none" stroke="url(#crema)" stroke-width="26"/>
-  <circle cx="256" cy="240" r="88" fill="#2E2219"/>
-  <path d="M210 236c14-26 36-38 56-38 24 0 40 16 40 38s-16 40-46 40c-22 0-38-12-50-40z" fill="url(#crema)" opacity="0.9"/>
-  <rect x="366" y="216" width="98" height="44" rx="22" fill="url(#crema)"/>
-  <path d="M226 392h60" stroke="#E5A25D" stroke-width="18" stroke-linecap="round"/>
+  <path d="M196 154c0-20 18-24 18-44M256 144c0-20 18-24 18-44M316 154c0-20 18-24 18-44" fill="none" stroke="#45c48c" stroke-width="16" stroke-linecap="round"/>
+  <path d="M138 192h212v116c0 54-44 98-98 98h-16c-54 0-98-44-98-98V192z" fill="url(#copper)"/>
+  <path d="M350 220h34c26 0 46 20 46 46s-20 46-46 46h-34" fill="none" stroke="url(#copper)" stroke-width="24" stroke-linecap="round"/>
+  <ellipse cx="244" cy="212" rx="82" ry="16" fill="#0f1219" opacity="0.28"/>
+  <path d="M126 426h236" stroke="#eef2f7" stroke-width="18" stroke-linecap="round" opacity="0.9"/>
 </svg>

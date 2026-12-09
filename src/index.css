@@ -10,31 +10,38 @@
     color-scheme: light;
   }
 
-  /* Specialty coffee warm palette using light-dark() */
-  --bg: light-dark(#f7f3ee, #14110f);
-  --surface: light-dark(#ffffff, #1e1915);
-  --surface-2: light-dark(#f1eae1, #27211c);
-  --surface-3: light-dark(#e7ddd1, #322a24);
-  --border: light-dark(#e3d7c9, #342c26);
-  --border-strong: light-dark(#cbb9a4, #493e36);
-  --text: light-dark(#1e1713, #f5efe8);
-  --text-muted: light-dark(#6c5b4e, #a8998c);
-  --text-subtle: light-dark(#8c7a6b, #7d6e63);
-  --accent: light-dark(#b46224, #df944d);
-  --accent-strong: light-dark(#934d19, #eca968);
-  --accent-soft: light-dark(#f8e9db, #352518);
-  --accent-text: light-dark(#ffffff, #1a120b);
-  --success: light-dark(#246e47, #3ba36b);
-  --success-text: light-dark(#ffffff, #0e1d14);
-  --success-soft: light-dark(#e3f3ea, #172b20);
-  --warning: light-dark(#b36612, #d99b3c);
-  --warning-text: light-dark(#ffffff, #1d1408);
-  --warning-soft: light-dark(#fbf0dc, #312514);
-  --danger: light-dark(#b8352b, #df665c);
-  --danger-text: light-dark(#ffffff, #200d0b);
-  --danger-soft: light-dark(#fbe6e4, #341b19);
-  --info: light-dark(#2966a3, #66a3e0);
-  --info-soft: light-dark(#e6f0fa, #182738);
+  /* EspressoDepresso palette: Design 2 Light (Milanese Bar Ticket) + Design 1 Dark (Midnight Copper Lab) */
+  --bg: light-dark(#f5efe4, #0f1219);
+  --surface: light-dark(#fffdf8, #171c28);
+  --surface-2: light-dark(#ede3d2, #1f2636);
+  --surface-3: light-dark(#e3d6c1, #2a3347);
+  --border: light-dark(#dfd3c0, #262f42);
+  --border-strong: light-dark(#cbbba3, #38445e);
+  --text: light-dark(#1f1611, #eef2f7);
+  --text-muted: light-dark(#6d5c4b, #9aa6bf);
+  --text-subtle: light-dark(#8c7964, #7c88a1);
+  --accent: light-dark(#c83a2b, #f0784e);
+  --accent-strong: light-dark(#a62e21, #f58f6a);
+  --accent-soft: light-dark(#fceae8, #2a1d1f);
+  --accent-text: light-dark(#fffdf8, #130c09);
+  --success: light-dark(#226146, #45c48c);
+  --success-text: light-dark(#fffdf8, #0b1a14);
+  --success-soft: light-dark(#e5efe8, #142b24);
+  --warning: light-dark(#b56714, #e5a93c);
+  --warning-text: light-dark(#fffdf8, #1d1408);
+  --warning-soft: light-dark(#fbf0dc, #2d2415);
+  --danger: light-dark(#b83227, #ef6461);
+  --danger-text: light-dark(#fffdf8, #1f0b0b);
+  --danger-soft: light-dark(#fbe6e4, #33191c);
+  --info: light-dark(#275f99, #6aa8eb);
+  --info-soft: light-dark(#e6eff8, #16253a);
+}
+
+.brand-wordmark {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
 @layer base {

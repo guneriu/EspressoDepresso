@@ -1,6 +1,6 @@
 # Architecture
 
-**PuckYeah** is a client-only, offline-first Progressive Web App built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + IndexedDB (`idb`) + `vite-plugin-pwa`**.
+**EspressoDepresso** is a client-only, offline-first Progressive Web App built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + IndexedDB (`idb`) + `vite-plugin-pwa`**.
 
 ## 1. High-Level Structure
 

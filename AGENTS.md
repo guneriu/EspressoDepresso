@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidelines for AI coding agents and human contributors working on **PuckYeah**.
+Guidelines for AI coding agents and human contributors working on **EspressoDepresso**.
 
 ## Project Snapshot
 - **Stack:** React 19, TypeScript (strict), Vite 6, Tailwind CSS v4, `idb` (IndexedDB), `lucide-react`, `vite-plugin-pwa`.

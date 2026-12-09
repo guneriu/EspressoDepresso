@@ -231,7 +231,7 @@ export interface Translations {
 
 export const TRANSLATIONS: Record<Language, Translations> = {
   en: {
-    appName: 'PuckYeah',
+    appName: 'EspressoDepresso',
     tagline: 'Fast Espresso Dial-In Journal',
     nav: {
       log: 'Log',
@@ -257,7 +257,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       shotsCount: (n) => (n === 1 ? '1 shot' : `${n} shots`),
     },
     onboarding: {
-      welcome: 'Welcome to PuckYeah',
+      welcome: 'Welcome to EspressoDepresso',
       subtitle: 'Offline-first espresso logger built for one-handed speed at the bar.',
       quickSetupTitle: '2-Tap Quick Setup',
       quickSetupDesc: 'Sage / Breville Bambino Plus + Turin DF54',
@@ -476,7 +476,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
   },
   tr: {
-    appName: 'PuckYeah',
+    appName: 'EspressoDepresso',
     tagline: 'Hızlı Espresso Kalibrasyon Günlüğü',
     nav: {
       log: 'Kayıt',
@@ -502,7 +502,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       shotsCount: (n) => `${n} shot`,
     },
     onboarding: {
-      welcome: "PuckYeah'e Hoş Geldin",
+      welcome: "EspressoDepresso'ya Hoş Geldin",
       subtitle: 'Bar başında tek elle 10 saniyede kayıt için çevrimdışı espresso günlüğü.',
       quickSetupTitle: '2 Dokunuşla Hızlı Kurulum',
       quickSetupDesc: 'Sage / Breville Bambino Plus + Turin DF54',

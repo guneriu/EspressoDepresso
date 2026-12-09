@@ -1,4 +1,4 @@
-# PuckYeah — Espresso Shot Logger & Dial-In Journal PWA
+# EspressoDepresso — Espresso Shot Logger & Dial-In Journal PWA
 
 A minimalist, mobile-first, 100% offline **Espresso Shot Logger & Dial-In Journal PWA** built for one-handed speed at the espresso bar — with full **English (`en`)** and **Turkish (`tr`)** language support.
 
