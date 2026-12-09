@@ -73,8 +73,8 @@ export function computeCaffeineSnapshot(
   startOfToday.setHours(0, 0, 0, 0);
   const startOfTodayMs = startOfToday.getTime();
 
-  // Only shots in the last 30 hours can meaningfully contribute active caffeine
-  const cutoffMs = nowMs - 30 * 60 * 60 * 1000;
+  // Only shots in the last 24 hours can meaningfully contribute active caffeine
+  const cutoffMs = nowMs - 24 * 60 * 60 * 1000;
   const recentWeighted = shots
     .map((s) => ({
       shot: s,
@@ -91,7 +91,10 @@ export function computeCaffeineSnapshot(
   const activeAt = (tMs: number) =>
     recentWeighted.reduce((sum, x) => sum + shotActiveMgAt(x.mg, x.timeMs, tMs), 0);
 
-  const currentMg = Math.round(activeAt(nowMs));
+  const rawCurrentMg = Math.round(activeAt(nowMs));
+  // If no shots were logged today and only trace overnight residue (< 25mg) remains, treat as clear 0mg
+  const isTraceOnly = todayShotsCount === 0 && rawCurrentMg < 25;
+  const currentMg = isTraceOnly ? 0 : rawCurrentMg;
 
   // Find when active caffeine drops under CAFFEINE_SLEEP_SAFE_MG (search up to +24h in 5-min steps)
   let sleepSafeTimeMs: number | null = null;
@@ -105,13 +108,9 @@ export function computeCaffeineSnapshot(
     }
   }
 
-  // Build curve window: from 30 min before first today shot (or now - 2h) to max(sleepSafe + 1h, now + 6h)
+  // Build curve window: from 30 min before first today shot, or now - 2h when no shots today
   const firstRelevantMs =
-    todayShots.length > 0
-      ? todayShots[0].timeMs - 30 * 60000
-      : recentWeighted.length > 0
-        ? Math.max(startOfTodayMs, recentWeighted[0].timeMs - 30 * 60000)
-        : nowMs - 2 * 60 * 60000;
+    todayShots.length > 0 ? todayShots[0].timeMs - 30 * 60000 : nowMs - 2 * 60 * 60000;
 
   const windowStartMs = Math.min(firstRelevantMs, nowMs - 30 * 60000);
   const targetEndMs = sleepSafeTimeMs
@@ -126,12 +125,12 @@ export function computeCaffeineSnapshot(
 
   for (let i = 0; i <= steps; i++) {
     const t = windowStartMs + ((windowEndMs - windowStartMs) * i) / steps;
-    const mg = activeAt(t);
+    const mg = isTraceOnly ? 0 : activeAt(t);
     if (mg > peakMg) peakMg = mg;
     curve.push({ timeMs: t, mg });
   }
 
-  peakMg = Math.round(Math.max(peakMg, currentMg));
+  peakMg = isTraceOnly ? 0 : Math.round(Math.max(peakMg, currentMg));
 
   let status: CaffeineSnapshot['status'] = 'clear';
   if (todayTotalMg >= CAFFEINE_DAILY_LIMIT_MG || currentMg >= 250) {
