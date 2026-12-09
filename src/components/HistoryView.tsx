@@ -201,8 +201,8 @@ export function HistoryView({
                       </div>
                     </div>
                     <div>
-                      <div className="text-[10px] uppercase font-semibold" style={{ color: 'var(--text-muted)' }}>
-                        {t.logger.fields.dose}/{t.logger.fields.yield}
+                      <div className="text-[10px] uppercase font-semibold truncate" style={{ color: 'var(--text-muted)' }}>
+                        {lang === 'tr' ? 'Doz→Çıktı' : 'Dose→Out'}
                       </div>
                       <div className="text-sm font-extrabold">
                         {shot.doseG}→{shot.yieldG}g

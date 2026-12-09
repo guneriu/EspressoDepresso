@@ -309,13 +309,13 @@ export function App() {
           borderColor: 'var(--border)',
         }}
       >
-        <div className="min-w-0 flex items-center gap-2">
-          <span className="brand-wordmark text-lg shrink-0" style={{ color: 'var(--text)' }}>
+        <div className="min-w-0 flex flex-col">
+          <span className="brand-wordmark text-[17px] leading-tight truncate" style={{ color: 'var(--text)' }}>
             Espresso<span style={{ color: 'var(--accent)' }}>Depresso</span>
           </span>
           <span
-            className="text-[11px] font-semibold px-2.5 py-1 rounded-full truncate"
-            style={{ backgroundColor: 'var(--surface-2)', color: 'var(--text-muted)' }}
+            className="text-[11px] font-semibold leading-tight truncate mt-0.5"
+            style={{ color: 'var(--text-muted)' }}
           >
             {equipment.machine.model} · {equipment.grinder.model}
           </span>
