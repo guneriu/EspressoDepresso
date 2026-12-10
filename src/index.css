@@ -51,7 +51,6 @@
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
     -webkit-tap-highlight-color: transparent;
-    overscroll-behavior-y: none;
     caret-color: var(--accent);
   }
 
