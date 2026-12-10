@@ -39,8 +39,8 @@ function shotActiveMgAt(shotMg: number, shotTimeMs: number, targetTimeMs: number
   const elapsedMin = (targetTimeMs - shotTimeMs) / 60000;
   if (elapsedMin < 0 || shotMg <= 0) return 0;
 
-  // Smooth absorption over first ~25 minutes
-  const absorption = 1 - Math.exp(-elapsedMin / 8);
+  // Immediate baseline on log + smooth absorption ramp peaking over ~20 minutes
+  const absorption = 0.25 + 0.75 * (1 - Math.exp(-elapsedMin / 8));
   const elapsedHours = elapsedMin / 60;
   const decay = Math.pow(0.5, elapsedHours / CAFFEINE_HALF_LIFE_HOURS);
   return shotMg * absorption * decay;

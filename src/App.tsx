@@ -82,9 +82,19 @@ export function App() {
   const [selectedBeanId, setSelectedBeanId] = useState<string | null>(null);
   const [repeatSourceShot, setRepeatSourceShot] = useState<Shot | null>(null);
   const [addBeanSignal, setAddBeanSignal] = useState(0);
+  const [nowTick, setNowTick] = useState(() => Date.now());
 
   const t = TRANSLATIONS[lang];
-  const liveCaffeine = useMemo(() => computeCaffeineSnapshot(shots, beans), [shots, beans]);
+  const liveCaffeine = useMemo(
+    () => computeCaffeineSnapshot(shots, beans, nowTick),
+    [shots, beans, nowTick],
+  );
+
+  // Keep header caffeine readout updating live every 30s (and immediately after saving a shot)
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
 
   // Hydrate instantly from IndexedDB (0ms offline-first), then sync in background on LAN
   useEffect(() => {
@@ -164,6 +174,7 @@ export function App() {
     setEquipment(data.equipment);
     setBeans(data.beans);
     setShots(data.shots);
+    setNowTick(Date.now());
     if (pushToLan) {
       void pushCurrentDataToLocalSync();
     }
