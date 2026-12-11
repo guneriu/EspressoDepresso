@@ -78,6 +78,132 @@ function computeExtendedPi(
   return target > currentPi ? target : null;
 }
 
+function hasDefectTag(s: Shot): boolean {
+  return (
+    s.tags.includes('astringent') ||
+    s.tags.includes('choked') ||
+    s.tags.includes('gushed')
+  );
+}
+
+interface YieldBracketResult {
+  kind: 'bisect' | 'step' | 'narrow-bracket' | 'at-limit';
+  targetYieldG?: number;
+  sourFloorG?: number;
+  overCeilingG?: number;
+  cleanBalancedG?: number;
+}
+
+function resolveYieldTarget(
+  shot: Shot,
+  direction: 'shorten' | 'extend',
+  sameGrindComparable: Shot[],
+  opts: {
+    doseRelativeYieldFloor: number;
+    isDark: boolean;
+    isLight: boolean;
+    hasRobusta: boolean;
+    stepMode?: 'gentle' | 'standard';
+  },
+): YieldBracketResult {
+  const cleanBalancedShots = sameGrindComparable.filter(
+    (s) => s.tasteBalance === 'balanced' && !hasDefectTag(s),
+  );
+  const pickBestCleanBalanced = (minExclusive: number, maxExclusive: number): Shot | undefined =>
+    cleanBalancedShots
+      .filter((s) => s.yieldG > minExclusive && s.yieldG < maxExclusive)
+      .sort((a, b) => {
+        if (b.rating !== a.rating) return b.rating - a.rating;
+        return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
+      })[0];
+
+  if (direction === 'shorten') {
+    const sourCandidates = sameGrindComparable.filter((s) => {
+      if (s.tasteBalance !== 'sour' || s.yieldG >= shot.yieldG) return false;
+      const sTime = new Date(s.timestamp).getTime();
+      return !cleanBalancedShots.some(
+        (b) => b.yieldG <= s.yieldG && new Date(b.timestamp).getTime() > sTime,
+      );
+    });
+    const highestSour = sourCandidates.sort((a, b) => b.yieldG - a.yieldG)[0];
+    const cleanBalanced = pickBestCleanBalanced(highestSour?.yieldG ?? -Infinity, shot.yieldG);
+
+    if (highestSour) {
+      if (shot.yieldG - highestSour.yieldG < 2) {
+        return {
+          kind: 'narrow-bracket',
+          sourFloorG: highestSour.yieldG,
+          cleanBalancedG: cleanBalanced?.yieldG,
+        };
+      }
+      const targetYieldG = Math.round((highestSour.yieldG + shot.yieldG) / 2);
+      return {
+        kind: 'bisect',
+        targetYieldG,
+        sourFloorG: highestSour.yieldG,
+        cleanBalancedG: cleanBalanced?.yieldG,
+      };
+    }
+
+    const mode = opts.stepMode ?? 'standard';
+    const raw =
+      mode === 'gentle'
+        ? shot.yieldG - Math.max(3, shot.doseG * 0.18)
+        : Math.max(shot.doseG * 1.8, shot.yieldG - shot.doseG * 0.3);
+    const targetYieldG = Math.max(opts.doseRelativeYieldFloor, Math.round(raw));
+    if (targetYieldG >= Math.round(shot.yieldG)) {
+      return { kind: 'at-limit', cleanBalancedG: cleanBalanced?.yieldG };
+    }
+    return { kind: 'step', targetYieldG, cleanBalancedG: cleanBalanced?.yieldG };
+  }
+
+  const overCandidates = sameGrindComparable.filter((s) => {
+    if (!(s.tasteBalance === 'bitter' || s.tags.includes('astringent')) || s.yieldG <= shot.yieldG) {
+      return false;
+    }
+    const sTime = new Date(s.timestamp).getTime();
+    return !cleanBalancedShots.some(
+      (b) => b.yieldG >= s.yieldG && new Date(b.timestamp).getTime() > sTime,
+    );
+  });
+  const lowestOver = overCandidates.sort((a, b) => a.yieldG - b.yieldG)[0];
+  const cleanBalanced = pickBestCleanBalanced(shot.yieldG, lowestOver?.yieldG ?? Infinity);
+
+  if (lowestOver) {
+    if (lowestOver.yieldG - shot.yieldG < 2) {
+      return {
+        kind: 'narrow-bracket',
+        overCeilingG: lowestOver.yieldG,
+        cleanBalancedG: cleanBalanced?.yieldG,
+      };
+    }
+    const targetYieldG = Math.round((shot.yieldG + lowestOver.yieldG) / 2);
+    return {
+      kind: 'bisect',
+      targetYieldG,
+      overCeilingG: lowestOver.yieldG,
+      cleanBalancedG: cleanBalanced?.yieldG,
+    };
+  }
+
+  const ratio = calcRatioNumber(shot.doseG, shot.yieldG) || 2.0;
+  const { maxR, stepR, minR } =
+    opts.isDark || opts.hasRobusta
+      ? { maxR: 2.3, stepR: 0.15, minR: 2.1 }
+      : opts.isLight
+        ? { maxR: 2.7, stepR: 0.3, minR: 2.2 }
+        : { maxR: 2.5, stepR: 0.25, minR: 2.15 };
+
+  if (ratio >= maxR - 0.02) {
+    return { kind: 'at-limit', cleanBalancedG: cleanBalanced?.yieldG };
+  }
+  const targetYieldG = Math.round(shot.doseG * clamp(ratio + stepR, minR, maxR));
+  if (targetYieldG <= Math.round(shot.yieldG)) {
+    return { kind: 'at-limit', cleanBalancedG: cleanBalanced?.yieldG };
+  }
+  return { kind: 'step', targetYieldG, cleanBalancedG: cleanBalanced?.yieldG };
+}
+
 export function getDialInAdvice(
   shot: Shot,
   bean: Bean | undefined,
@@ -100,6 +226,7 @@ export function getDialInAdvice(
   const ratio = calcRatioNumber(shot.doseG, shot.yieldG) || 2.0;
   const isDark = bean?.roastLevel === 'dark' || bean?.roastLevel === 'medium-dark';
   const isLight = bean?.roastLevel === 'light';
+  const hasRobusta = Boolean(bean?.blendNote && /robusta/i.test(bean.blendNote));
   const isDecaf = Boolean(bean?.isDecaf);
   const withMilk = shot.tags.includes('with-milk');
 
@@ -141,6 +268,9 @@ export function getDialInAdvice(
       Math.abs(s.doseG - shot.doseG) <= 0.3 &&
       Math.abs(s.preInfusionS - shot.preInfusionS) <= 2 &&
       !isSuspectedChannel(s, computeTargetTotalTime(s, bean)),
+  );
+  const sameGrindComparable = comparableShots.filter(
+    (s) => Math.abs(s.grindSetting - shot.grindSetting) < step * 0.5,
   );
 
   // Step 1: Dual-wall pressurized basket gate
@@ -319,12 +449,7 @@ export function getDialInAdvice(
   }
 
   // Step 5: Taste-over-Stopwatch — Balanced + 8-10/10 + no defect tags always wins over time warnings
-  const hasDefectTag =
-    shot.tags.includes('astringent') ||
-    shot.tags.includes('choked') ||
-    shot.tags.includes('gushed');
-
-  if (shot.tasteBalance === 'balanced' && shot.rating >= 8 && !hasDefectTag) {
+  if (shot.tasteBalance === 'balanced' && shot.rating >= 8 && !hasDefectTag(shot)) {
     const milkPolishEn =
       isDark && withMilk && ratio > 2.15 && shot.rating <= 8
         ? ` For extra punch in milk, you could also test a tighter 1:1.8 (${Math.max(doseRelativeYieldFloor, Math.round(shot.doseG * 1.8))} g).`
@@ -432,24 +557,73 @@ export function getDialInAdvice(
   // Step 7: Balanced with defect tags or <= 7/10 — targeted polish
   if (shot.tasteBalance === 'balanced') {
     if (shot.tags.includes('astringent')) {
-      const shorterYield = Math.max(
+      const yieldRes = resolveYieldTarget(shot, 'shorten', sameGrindComparable, {
         doseRelativeYieldFloor,
-        Math.round(Math.min(shot.yieldG - 3, shot.doseG * 1.8)),
-      );
+        isDark,
+        isLight,
+        hasRobusta,
+        stepMode: 'gentle',
+      });
       const shorterPi = computeShortenedPi(shot.preInfusionS, 2, 4);
+      const piTr = shorterPi !== null ? ` ve ön demlemeyi ${shorterPi} sn’ye düşürün` : '';
+      const piEn = shorterPi !== null ? ` and drop pre-infusion to ${shorterPi} s` : '';
+
+      if (yieldRes.kind === 'narrow-bracket') {
+        const floorNoteTr =
+          yieldRes.sourFloorG !== undefined ? ` (${yieldRes.sourFloorG} g ekşi kaldığı için)` : '';
+        const floorNoteEn =
+          yieldRes.sourFloorG !== undefined ? ` (since ${yieldRes.sourFloorG} g ran sour)` : '';
+        return lang === 'tr'
+          ? {
+              headline: `Dengeli ama burukluk (astringent) var (${shot.totalTimeS} sn)`,
+              suggestion: `Çıktı aralığı çok dar${floorNoteTr} — mikro kanallanmayı önlemek için WDT ve düz tamp ile puck hazırlığına odaklanın${piTr}.${driftNote}`,
+              severity: 'adjust',
+            }
+          : {
+              headline: `Balanced but astringent finish (${shot.totalTimeS} s)`,
+              suggestion: `Yield window is very tight${floorNoteEn} — focus on WDT and level tamping to eliminate micro-channeling${piEn}.${driftNote}`,
+              severity: 'adjust',
+            };
+      }
+
+      if (yieldRes.kind === 'at-limit' || yieldRes.targetYieldG === undefined) {
+        return lang === 'tr'
+          ? {
+              headline: `Dengeli ama burukluk (astringent) var (${shot.totalTimeS} sn)`,
+              suggestion: `Çıktıyı daha fazla kısaltmak yerine mikro kanallanmayı önlemek için WDT ve düz tamp ile puck hazırlığına odaklanın${piTr}.${driftNote}`,
+              severity: 'adjust',
+            }
+          : {
+              headline: `Balanced but astringent finish (${shot.totalTimeS} s)`,
+              suggestion: `Focus on WDT and level tamping to fix micro-channeling rather than cutting yield further${piEn}.${driftNote}`,
+              severity: 'adjust',
+            };
+      }
+
+      const targetYield = yieldRes.targetYieldG;
+      const ratioLabel = `1:${(targetYield / shot.doseG).toFixed(1)}`;
+      const bracketNoteTr =
+        yieldRes.kind === 'bisect' && yieldRes.sourFloorG !== undefined
+          ? yieldRes.cleanBalancedG !== undefined
+            ? ` (${yieldRes.sourFloorG} g ekşi, ${yieldRes.cleanBalancedG} g dengeli)`
+            : ` (${yieldRes.sourFloorG} g ekşi alt sınırı)`
+          : '';
+      const bracketNoteEn =
+        yieldRes.kind === 'bisect' && yieldRes.sourFloorG !== undefined
+          ? yieldRes.cleanBalancedG !== undefined
+            ? ` (${yieldRes.sourFloorG} g sour, ${yieldRes.cleanBalancedG} g balanced)`
+            : ` (${yieldRes.sourFloorG} g sour floor)`
+          : '';
+
       return lang === 'tr'
         ? {
             headline: `Dengeli ama burukluk (astringent) var (${shot.totalTimeS} sn)`,
-            suggestion: `Burukluk hafif fazla ekstraksiyon veya mikro kanallanma işaretidir — çıktıyı uzatmayın; ${shorterYield} g’a (1:${(shorterYield / shot.doseG).toFixed(1)}) kısaltın${
-              shorterPi !== null ? ` ve ön demlemeyi ${shorterPi} sn’ye düşürün` : ''
-            }.${driftNote}`,
+            suggestion: `Burukluk hafif fazla ekstraksiyon veya mikro kanallanma işaretidir — çıktıyı uzatmayın; ${targetYield} g’a (${ratioLabel}) kısaltın${bracketNoteTr}${piTr}.${driftNote}`,
             severity: 'adjust',
           }
         : {
             headline: `Balanced but astringent finish (${shot.totalTimeS} s)`,
-            suggestion: `Astringency points to slight over-extraction or micro-channeling — do NOT pull longer; shorten yield to ${shorterYield} g (1:${(shorterYield / shot.doseG).toFixed(1)})${
-              shorterPi !== null ? ` and drop pre-infusion to ${shorterPi} s` : ''
-            }.${driftNote}`,
+            suggestion: `Astringency points to slight over-extraction or micro-channeling — do NOT pull longer; shorten yield to ${targetYield} g (${ratioLabel})${bracketNoteEn}${piEn}.${driftNote}`,
             severity: 'adjust',
           };
     }
@@ -506,39 +680,206 @@ export function getDialInAdvice(
           };
     }
 
-    const longerYield = Math.round(shot.doseG * clamp(ratio + 0.3, 2.2, 2.6));
+    const yieldRes = resolveYieldTarget(shot, 'extend', sameGrindComparable, {
+      doseRelativeYieldFloor,
+      isDark,
+      isLight,
+      hasRobusta,
+    });
     const nextPi = computeExtendedPi(shot.preInfusionS, 2, maxPi);
     const fine1 = moveGrind(-1);
     const delta1 = fine1 - shot.grindSetting;
 
+    if (yieldRes.kind === 'narrow-bracket') {
+      const ceilNoteTr =
+        yieldRes.overCeilingG !== undefined ? ` (${yieldRes.overCeilingG} g fazla ekstre olduğu için)` : '';
+      const ceilNoteEn =
+        yieldRes.overCeilingG !== undefined ? ` (since ${yieldRes.overCeilingG} g over-extracted)` : '';
+      return lang === 'tr'
+        ? {
+            headline: `Süre hedefte (${shot.totalTimeS} sn) ama ekşi`,
+            suggestion: `Çıktı aralığı çok dar${ceilNoteTr} — mikro kanallanmayı önlemek için WDT ve düz tamp ile puck hazırlığına odaklanın${
+              nextPi !== null ? ` veya ön demlemeyi ${nextPi} sn yapın` : ''
+            }.${driftNote}`,
+            severity: 'adjust',
+          }
+        : {
+            headline: `On-time (${shot.totalTimeS} s) but sour`,
+            suggestion: `Yield window is very tight${ceilNoteEn} — focus on WDT and level tamping to fix micro-channeling${
+              nextPi !== null ? ` or extend pre-infusion to ${nextPi} s` : ''
+            }.${driftNote}`,
+            severity: 'adjust',
+          };
+    }
+
+    if (isLight && fixedTemp) {
+      if (yieldRes.kind === 'at-limit' || yieldRes.targetYieldG === undefined) {
+        return lang === 'tr'
+          ? {
+              headline: `Süre hedefte (${shot.totalTimeS} sn) ama ekşi`,
+              suggestion: `Çıktı üst sınırda — sabit ~${brewTemp} °C sıcaklıkta ${grinderName} ayarını ${formatGrind(fine1, step)} (${formatDeltaGrind(delta1, step)}) inceltin${
+                nextPi !== null ? ` ve ön demlemeyi ${nextPi} sn yapın` : ''
+              }.${driftNote}`,
+              severity: 'adjust',
+            }
+          : {
+              headline: `On-time (${shot.totalTimeS} s) but sour`,
+              suggestion: `Already at max yield — with fixed ~${brewTemp} °C, grind finer to ${grinderName} ${formatGrind(fine1, step)} (${formatDeltaGrind(delta1, step)})${
+                nextPi !== null ? ` and extend pre-infusion to ${nextPi} s` : ''
+              }.${driftNote}`,
+              severity: 'adjust',
+            };
+      }
+
+      const longerYield = yieldRes.targetYieldG;
+      const bracketNoteTr =
+        yieldRes.kind === 'bisect' && yieldRes.overCeilingG !== undefined
+          ? ` (${yieldRes.overCeilingG} g sınırının altında)`
+          : '';
+      const bracketNoteEn =
+        yieldRes.kind === 'bisect' && yieldRes.overCeilingG !== undefined
+          ? ` (below ${yieldRes.overCeilingG} g ceiling)`
+          : '';
+
+      return lang === 'tr'
+        ? {
+            headline: `Süre hedefte (${shot.totalTimeS} sn) ama ekşi`,
+            suggestion: `Sabit ~${brewTemp} °C sıcaklıkta açık kavrum için çıktıyı ${longerYield} g’a (1:${(longerYield / shot.doseG).toFixed(1)}) uzatın${bracketNoteTr}${
+              nextPi !== null ? ` ve ön demlemeyi ${nextPi} sn yapın` : ''
+            }.${driftNote}`,
+            severity: 'adjust',
+          }
+        : {
+            headline: `On-time (${shot.totalTimeS} s) but sour`,
+            suggestion: `With fixed ~${brewTemp} °C on a light roast, push yield to ${longerYield} g (1:${(longerYield / shot.doseG).toFixed(1)})${bracketNoteEn}${
+              nextPi !== null ? ` and extend pre-infusion to ${nextPi} s` : ''
+            }.${driftNote}`,
+            severity: 'adjust',
+          };
+    }
+
+    if (yieldRes.kind === 'at-limit' || yieldRes.targetYieldG === undefined) {
+      return lang === 'tr'
+        ? {
+            headline: `Süre hedefte (${shot.totalTimeS} sn) ama ekşi`,
+            suggestion: `${grinderName} ayarını ${formatGrind(fine1, step)} (${formatDeltaGrind(delta1, step)}) inceltin${
+              nextPi !== null ? ` veya ön demlemeyi ${nextPi} sn yapın` : ''
+            }.${driftNote}`,
+            severity: 'adjust',
+          }
+        : {
+            headline: `On-time (${shot.totalTimeS} s) but sour`,
+            suggestion: `Nudge finer to ${grinderName} ${formatGrind(fine1, step)} (${formatDeltaGrind(delta1, step)})${
+              nextPi !== null ? ` or extend pre-infusion to ${nextPi} s` : ''
+            }.${driftNote}`,
+            severity: 'adjust',
+          };
+    }
+
+    const longerYield = yieldRes.targetYieldG;
+    const bracketNoteTr =
+      yieldRes.kind === 'bisect' && yieldRes.overCeilingG !== undefined
+        ? ` (${yieldRes.overCeilingG} g sınırının altında)`
+        : '';
+    const bracketNoteEn =
+      yieldRes.kind === 'bisect' && yieldRes.overCeilingG !== undefined
+        ? ` (below ${yieldRes.overCeilingG} g ceiling)`
+        : '';
+
     return lang === 'tr'
       ? {
           headline: `Süre hedefte (${shot.totalTimeS} sn) ama ekşi`,
-          suggestion:
-            isLight && fixedTemp
-              ? `Sabit ~${brewTemp} °C sıcaklıkta açık kavrum için çıktıyı ${longerYield} g’a (1:${(longerYield / shot.doseG).toFixed(1)}) uzatın${
-                  nextPi !== null ? ` ve ön demlemeyi ${nextPi} sn yapın` : ''
-                }.${driftNote}`
-              : `${grinderName} ayarını ${formatGrind(fine1, step)} (${formatDeltaGrind(delta1, step)}) inceltin veya çıktıyı ${longerYield} g’a uzatarak ekstraksiyonu artırın.${driftNote}`,
+          suggestion: `${grinderName} ayarını ${formatGrind(fine1, step)} (${formatDeltaGrind(delta1, step)}) inceltin veya çıktıyı ${longerYield} g’a uzatarak ekstraksiyonu artırın${bracketNoteTr}.${driftNote}`,
           severity: 'adjust',
         }
       : {
           headline: `On-time (${shot.totalTimeS} s) but sour`,
-          suggestion:
-            isLight && fixedTemp
-              ? `With fixed ~${brewTemp} °C on a light roast, push yield to ${longerYield} g (1:${(longerYield / shot.doseG).toFixed(1)})${
-                  nextPi !== null ? ` and extend pre-infusion to ${nextPi} s` : ''
-                }.${driftNote}`
-              : `Nudge finer to ${grinderName} ${formatGrind(fine1, step)} (${formatDeltaGrind(delta1, step)}) or pull longer to ${longerYield} g to boost extraction.${driftNote}`,
+          suggestion: `Nudge finer to ${grinderName} ${formatGrind(fine1, step)} (${formatDeltaGrind(delta1, step)}) or pull longer to ${longerYield} g to boost extraction${bracketNoteEn}.${driftNote}`,
           severity: 'adjust',
         };
   }
 
   // Step 9: Bitter / Over-extracted
-  if (isDark && (withMilk || timeError <= 4) && ratio > 1.85) {
-    const shorterYield = Math.max(doseRelativeYieldFloor, Math.round(shot.doseG * 1.8));
+  if ((isDark || hasRobusta) && (withMilk || timeError <= 4) && ratio > 1.85) {
+    const yieldRes = resolveYieldTarget(shot, 'shorten', sameGrindComparable, {
+      doseRelativeYieldFloor,
+      isDark,
+      isLight,
+      hasRobusta,
+      stepMode: 'standard',
+    });
     const shorterPi = computeShortenedPi(shot.preInfusionS, 1, 3);
     const coarseHint = timeError > 3 ? moveGrind(1) : null;
+
+    if (yieldRes.kind === 'narrow-bracket') {
+      const piTr = shorterPi !== null ? ` ve ön demlemeyi ${shorterPi} sn’ye düşürün` : '';
+      const piEn = shorterPi !== null ? ` and drop pre-infusion to ${shorterPi} s` : '';
+      const floorNoteTr =
+        yieldRes.sourFloorG !== undefined ? ` (${yieldRes.sourFloorG} g ekşi kaldığı için)` : '';
+      const floorNoteEn =
+        yieldRes.sourFloorG !== undefined ? ` (since ${yieldRes.sourFloorG} g ran sour)` : '';
+
+      return lang === 'tr'
+        ? {
+            headline: `Koyu kavrum ${shot.totalTimeS} sn’de acı geldi`,
+            suggestion: `Çıktı aralığı çok dar${floorNoteTr} — ${
+              coarseHint
+                ? `${grinderName} ${formatGrind(coarseHint, step)} (+${formatGrind(step, step)}) deneyip `
+                : ''
+            }WDT ve düz tamp ile puck hazırlığına odaklanın${piTr}.${driftNote}`,
+            severity: 'adjust',
+          }
+        : {
+            headline: `Dark roast tasted bitter at ${shot.totalTimeS} s`,
+            suggestion: `Yield window is very tight${floorNoteEn} — ${
+              coarseHint
+                ? `try ${grinderName} ${formatGrind(coarseHint, step)} (+${formatGrind(step, step)}) and `
+                : ''
+            }focus on WDT and level tamping${piEn}.${driftNote}`,
+            severity: 'adjust',
+          };
+    }
+
+    if (yieldRes.kind === 'at-limit' || yieldRes.targetYieldG === undefined) {
+      const effectiveCoarse = coarseHint ?? (shorterPi === null ? moveGrind(1) : null);
+      const trAction = effectiveCoarse
+        ? `${grinderName} ${formatGrind(effectiveCoarse, step)} (+${formatGrind(step, step)}) kalınlaştırın${
+            shorterPi !== null ? ` ve ön demlemeyi ${shorterPi} sn’ye düşürün` : ''
+          }`
+        : `Ön demlemeyi ${shorterPi} sn’ye düşürün`;
+      const enAction = effectiveCoarse
+        ? `Coarsen to ${grinderName} ${formatGrind(effectiveCoarse, step)} (+${formatGrind(step, step)})${
+            shorterPi !== null ? ` and drop pre-infusion to ${shorterPi} s` : ''
+          }`
+        : `Drop pre-infusion to ${shorterPi} s`;
+
+      return lang === 'tr'
+        ? {
+            headline: `Koyu kavrum ${shot.totalTimeS} sn’de acı geldi`,
+            suggestion: `${trAction}.${driftNote}`,
+            severity: 'adjust',
+          }
+        : {
+            headline: `Dark roast tasted bitter at ${shot.totalTimeS} s`,
+            suggestion: `${enAction}.${driftNote}`,
+            severity: 'adjust',
+          };
+    }
+
+    const shorterYield = yieldRes.targetYieldG;
+    const ratioLabel = `1:${(shorterYield / shot.doseG).toFixed(1)}`;
+    const bracketNoteTr =
+      yieldRes.kind === 'bisect' && yieldRes.sourFloorG !== undefined
+        ? yieldRes.cleanBalancedG !== undefined
+          ? ` (${yieldRes.sourFloorG} g ekşi, ${yieldRes.cleanBalancedG} g dengeli)`
+          : ` (${yieldRes.sourFloorG} g ekşi alt sınırı)`
+        : '';
+    const bracketNoteEn =
+      yieldRes.kind === 'bisect' && yieldRes.sourFloorG !== undefined
+        ? yieldRes.cleanBalancedG !== undefined
+          ? ` (${yieldRes.sourFloorG} g sour, ${yieldRes.cleanBalancedG} g balanced)`
+          : ` (${yieldRes.sourFloorG} g sour floor)`
+        : '';
 
     return lang === 'tr'
       ? {
@@ -547,7 +888,7 @@ export function getDialInAdvice(
             coarseHint
               ? `${grinderName} ${formatGrind(coarseHint, step)} (+${formatGrind(step, step)}) deneyin, `
               : 'Öğütümü koruyup '
-          }çıktıyı ${shorterYield} g’a (1:1.8) kısaltın${
+          }çıktıyı ${shorterYield} g’a (${ratioLabel}) kısaltın${bracketNoteTr}${
             shorterPi !== null ? ` ve ön demlemeyi ${shorterPi} sn’ye düşürün` : ''
           }${
             withMilk ? ' — sütlü içecekte çok daha tatlı ve yoğun olur' : ''
@@ -560,7 +901,7 @@ export function getDialInAdvice(
             coarseHint
               ? `Try ${grinderName} ${formatGrind(coarseHint, step)} (+${formatGrind(step, step)}), `
               : 'Keep grind, '
-          }shorten yield to ${shorterYield} g (1:1.8)${
+          }shorten yield to ${shorterYield} g (${ratioLabel})${bracketNoteEn}${
             shorterPi !== null ? ` and drop pre-infusion to ${shorterPi} s` : ''
           }${
             withMilk ? ' for sweeter, punchier milk drinks' : ''
@@ -585,18 +926,88 @@ export function getDialInAdvice(
         };
   }
 
-  const trimmedYield = Math.max(doseRelativeYieldFloor, Math.round(shot.yieldG - 3));
+  const yieldRes = resolveYieldTarget(shot, 'shorten', sameGrindComparable, {
+    doseRelativeYieldFloor,
+    isDark,
+    isLight,
+    hasRobusta,
+    stepMode: 'gentle',
+  });
+  const canCoarsen = timeError > -3;
   const coarse1 = moveGrind(1);
   const delta1 = coarse1 - shot.grindSetting;
+
+  if (yieldRes.kind === 'narrow-bracket') {
+    const floorNoteTr =
+      yieldRes.sourFloorG !== undefined ? ` (${yieldRes.sourFloorG} g ekşi kaldığı için)` : '';
+    const floorNoteEn =
+      yieldRes.sourFloorG !== undefined ? ` (since ${yieldRes.sourFloorG} g ran sour)` : '';
+    return lang === 'tr'
+      ? {
+          headline: `Acı / fazla demlenmiş (${shot.totalTimeS} sn)`,
+          suggestion: `Çıktı aralığı çok dar${floorNoteTr} — mikro kanallanmayı önlemek için WDT ve düz tamp ile puck hazırlığına odaklanın${
+            canCoarsen
+              ? ` veya ${grinderName} ${formatGrind(coarse1, step)} (${formatDeltaGrind(delta1, step)}) deneyin`
+              : ''
+          }.${driftNote}`,
+          severity: 'adjust',
+        }
+      : {
+          headline: `Bitter / over-extracted (${shot.totalTimeS} s)`,
+          suggestion: `Yield window is very tight${floorNoteEn} — focus on WDT and level tamping to fix micro-channeling${
+            canCoarsen
+              ? ` or coarsen to ${grinderName} ${formatGrind(coarse1, step)} (${formatDeltaGrind(delta1, step)})`
+              : ''
+          }.${driftNote}`,
+          severity: 'adjust',
+        };
+  }
+
+  if (yieldRes.kind === 'at-limit' || yieldRes.targetYieldG === undefined) {
+    return lang === 'tr'
+      ? {
+          headline: `Acı / fazla demlenmiş (${shot.totalTimeS} sn)`,
+          suggestion: canCoarsen
+            ? `${grinderName} ayarını ${formatGrind(coarse1, step)} (${formatDeltaGrind(delta1, step)}) kalınlaştırın.${driftNote}`
+            : `Öğütümü kalınlaştırmadan önce WDT ve düz tamp ile kanallanmayı önleyin.${driftNote}`,
+          severity: 'adjust',
+        }
+      : {
+          headline: `Bitter / over-extracted (${shot.totalTimeS} s)`,
+          suggestion: canCoarsen
+            ? `Coarsen to ${grinderName} ${formatGrind(coarse1, step)} (${formatDeltaGrind(delta1, step)}).${driftNote}`
+            : `Focus on WDT and level tamping to stop channeling rather than coarsening.${driftNote}`,
+          severity: 'adjust',
+        };
+  }
+
+  const trimmedYield = yieldRes.targetYieldG;
+  const bracketNoteTr =
+    yieldRes.kind === 'bisect' && yieldRes.sourFloorG !== undefined
+      ? ` (${yieldRes.sourFloorG} g ekşi alt sınırı)`
+      : '';
+  const bracketNoteEn =
+    yieldRes.kind === 'bisect' && yieldRes.sourFloorG !== undefined
+      ? ` (${yieldRes.sourFloorG} g sour floor)`
+      : '';
+
   return lang === 'tr'
     ? {
         headline: `Acı / fazla demlenmiş (${shot.totalTimeS} sn)`,
-        suggestion: `Çıktıyı ${trimmedYield} g’a (1:${(trimmedYield / shot.doseG).toFixed(1)}) kısaltın veya ${grinderName} ${formatGrind(coarse1, step)} (${formatDeltaGrind(delta1, step)}) deneyin.${driftNote}`,
+        suggestion: `Çıktıyı ${trimmedYield} g’a (1:${(trimmedYield / shot.doseG).toFixed(1)}) kısaltın${bracketNoteTr}${
+          canCoarsen
+            ? ` veya ${grinderName} ${formatGrind(coarse1, step)} (${formatDeltaGrind(delta1, step)}) deneyin`
+            : ' ve WDT ile kanallanmayı önleyin'
+        }.${driftNote}`,
         severity: 'adjust',
       }
     : {
         headline: `Bitter / over-extracted (${shot.totalTimeS} s)`,
-        suggestion: `Shorten yield to ${trimmedYield} g (1:${(trimmedYield / shot.doseG).toFixed(1)}) or coarsen to ${grinderName} ${formatGrind(coarse1, step)} (${formatDeltaGrind(delta1, step)}).${driftNote}`,
+        suggestion: `Shorten yield to ${trimmedYield} g (1:${(trimmedYield / shot.doseG).toFixed(1)})${bracketNoteEn}${
+          canCoarsen
+            ? ` or coarsen to ${grinderName} ${formatGrind(coarse1, step)} (${formatDeltaGrind(delta1, step)})`
+            : ' and tighten WDT to prevent channeling'
+        }.${driftNote}`,
         severity: 'adjust',
       };
 }

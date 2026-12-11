@@ -238,4 +238,312 @@ describe('dialInCoach', () => {
       }
     });
   });
+
+  describe('Step 3: History-aware yield bracketing & roast-aware stepping', () => {
+    it('Blackcap Shot #5: bisects 42.3g astringent between 36g sour floor and 42.3g -> 39g without 4s PI drop', () => {
+      const priorSour = makeShot({
+        id: 'bc-4',
+        timestamp: '2026-12-10T09:00:00.000Z',
+        grindSetting: 25,
+        doseG: 18,
+        yieldG: 36,
+        preInfusionS: 4,
+        totalTimeS: 24,
+        tasteBalance: 'sour',
+        tags: [],
+        rating: 6,
+      });
+      const priorBalanced = makeShot({
+        id: 'bc-3',
+        timestamp: '2026-12-10T09:05:00.000Z',
+        grindSetting: 25,
+        doseG: 18,
+        yieldG: 38.1,
+        preInfusionS: 4,
+        totalTimeS: 25,
+        tasteBalance: 'balanced',
+        tags: [],
+        rating: 8,
+      });
+      const shot5 = makeShot({
+        id: 'bc-5',
+        timestamp: '2026-12-10T09:10:00.000Z',
+        grindSetting: 25,
+        doseG: 18,
+        yieldG: 42.3,
+        preInfusionS: 4,
+        totalTimeS: 26,
+        tasteBalance: 'balanced',
+        tags: ['astringent'],
+        rating: 7,
+      });
+
+      const history = [priorSour, priorBalanced];
+      const tr = getDialInAdvice(shot5, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'tr', history);
+      const en = getDialInAdvice(shot5, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'en', history);
+
+      for (const res of [tr, en]) {
+        assert.equal(res.severity, 'adjust');
+        assert.match(res.suggestion, /\b39 g\b/);
+        assert.doesNotMatch(res.suggestion, /\b32 g\b/);
+        assert.match(res.suggestion, /\b36 g\b/);
+        assert.match(res.suggestion, /\b38\.1 g\b/);
+      }
+      assert.doesNotMatch(tr.suggestion, /ön demleme|4 sn/i);
+      assert.doesNotMatch(en.suggestion, /pre-infusion|4 s\b/i);
+    });
+
+    it('Blackcap Shot #4 vs Light roast: gentler 39g yield push on medium-dark Robusta, 41g on light', () => {
+      const darkSour = makeShot({
+        beanId: BEAN_BLACKCAP.id,
+        doseG: 18,
+        yieldG: 36,
+        preInfusionS: 4,
+        totalTimeS: 24,
+        tasteBalance: 'sour',
+      });
+      const trDark = getDialInAdvice(darkSour, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'tr', []);
+      const enDark = getDialInAdvice(darkSour, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'en', []);
+      assert.match(trDark.suggestion, /\b39 g\b/);
+      assert.doesNotMatch(trDark.suggestion, /\b41 g\b/);
+      assert.match(enDark.suggestion, /\b39 g\b/);
+      assert.doesNotMatch(enDark.suggestion, /\b41 g\b/);
+
+      const lightSour = makeShot({
+        beanId: BEAN_LIGHT.id,
+        doseG: 18,
+        yieldG: 36,
+        preInfusionS: 4,
+        totalTimeS: 27,
+        tasteBalance: 'sour',
+      });
+      const trLight = getDialInAdvice(lightSour, BEAN_LIGHT, EQUIPMENT_BAMBINO_DF54, 'tr', []);
+      const enLight = getDialInAdvice(lightSour, BEAN_LIGHT, EQUIPMENT_BAMBINO_DF54, 'en', []);
+      assert.match(trLight.suggestion, /\b41 g\b/);
+      assert.match(enLight.suggestion, /\b41 g\b/);
+    });
+
+    it('reverse bracket: 36g sour after prior 40g bitter bisects to 38g and never >= 40g', () => {
+      const priorBitter = makeShot({
+        timestamp: '2026-12-10T08:00:00.000Z',
+        grindSetting: 25,
+        doseG: 18,
+        yieldG: 40,
+        totalTimeS: 26,
+        tasteBalance: 'bitter',
+      });
+      const currentSour = makeShot({
+        timestamp: '2026-12-10T08:10:00.000Z',
+        grindSetting: 25,
+        doseG: 18,
+        yieldG: 36,
+        totalTimeS: 24,
+        tasteBalance: 'sour',
+      });
+
+      const tr = getDialInAdvice(currentSour, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'tr', [priorBitter]);
+      const en = getDialInAdvice(currentSour, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'en', [priorBitter]);
+      assert.match(tr.suggestion, /\b38 g\b/);
+      assert.doesNotMatch(tr.suggestion, /4[0-9] g’a/);
+      assert.match(en.suggestion, /\b38 g\b/);
+      assert.doesNotMatch(en.suggestion, /to 4[0-9] g\b/);
+    });
+
+    it('dark roast bitter (42.3g) with prior 36g sour bisects to 39g with dynamic ratio (1:2.2)', () => {
+      const priorSour = makeShot({
+        beanId: BEAN_ANDRASCHKO.id,
+        timestamp: '2026-12-10T08:00:00.000Z',
+        grindSetting: 25,
+        doseG: 18,
+        yieldG: 36,
+        totalTimeS: 24,
+        tasteBalance: 'sour',
+      });
+      const currentBitter = makeShot({
+        beanId: BEAN_ANDRASCHKO.id,
+        timestamp: '2026-12-10T08:10:00.000Z',
+        grindSetting: 25,
+        doseG: 18,
+        yieldG: 42.3,
+        totalTimeS: 27,
+        tasteBalance: 'bitter',
+      });
+
+      const tr = getDialInAdvice(currentBitter, BEAN_ANDRASCHKO, EQUIPMENT_BAMBINO_DF54, 'tr', [priorSour]);
+      const en = getDialInAdvice(currentBitter, BEAN_ANDRASCHKO, EQUIPMENT_BAMBINO_DF54, 'en', [priorSour]);
+      for (const res of [tr, en]) {
+        assert.match(res.suggestion, /\b39 g\b/);
+        assert.match(res.suggestion, /1:2\.2/);
+        assert.doesNotMatch(res.suggestion, /\b32 g\b|1:1\.8/);
+      }
+    });
+
+    it('dark roast bitter (46g) with no prior sour steps down gradually to 41g (1:2.3)', () => {
+      const shot = makeShot({
+        beanId: BEAN_ANDRASCHKO.id,
+        doseG: 18,
+        yieldG: 46,
+        totalTimeS: 29,
+        tasteBalance: 'bitter',
+      });
+
+      const tr = getDialInAdvice(shot, BEAN_ANDRASCHKO, EQUIPMENT_BAMBINO_DF54, 'tr', []);
+      const en = getDialInAdvice(shot, BEAN_ANDRASCHKO, EQUIPMENT_BAMBINO_DF54, 'en', []);
+      for (const res of [tr, en]) {
+        assert.match(res.suggestion, /\b41 g\b/);
+        assert.match(res.suggestion, /1:2\.3/);
+        assert.doesNotMatch(res.suggestion, /\b32 g\b|1:1\.8/);
+      }
+    });
+
+    it('balanced + astringent (42.3g) with no prior sour uses gentle trim to 39g', () => {
+      const shot = makeShot({
+        doseG: 18,
+        yieldG: 42.3,
+        totalTimeS: 26,
+        tasteBalance: 'balanced',
+        tags: ['astringent'],
+      });
+
+      const tr = getDialInAdvice(shot, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'tr', []);
+      const en = getDialInAdvice(shot, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'en', []);
+      assert.match(tr.suggestion, /\b39 g\b/);
+      assert.doesNotMatch(tr.suggestion, /\b32 g\b/);
+      assert.match(en.suggestion, /\b39 g\b/);
+      assert.doesNotMatch(en.suggestion, /\b32 g\b/);
+    });
+
+    it('narrow bracket (< 2g gap) diagnoses micro-channeling and puck prep instead of 0.5g yield tweak', () => {
+      const priorSour = makeShot({
+        timestamp: '2026-12-10T08:00:00.000Z',
+        grindSetting: 25,
+        doseG: 18,
+        yieldG: 36,
+        totalTimeS: 24,
+        tasteBalance: 'sour',
+      });
+      const currentAstringent = makeShot({
+        timestamp: '2026-12-10T08:10:00.000Z',
+        grindSetting: 25,
+        doseG: 18,
+        yieldG: 37,
+        totalTimeS: 24,
+        tasteBalance: 'balanced',
+        tags: ['astringent'],
+      });
+
+      const tr = getDialInAdvice(currentAstringent, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'tr', [priorSour]);
+      const en = getDialInAdvice(currentAstringent, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'en', [priorSour]);
+      assert.match(tr.suggestion, /WDT|puck/i);
+      assert.match(en.suggestion, /WDT|puck/i);
+      assert.doesNotMatch(tr.suggestion, /\b36\.5 g\b|\b37 g’a\b/);
+      assert.doesNotMatch(en.suggestion, /\b36\.5 g\b/);
+    });
+
+    it('sour shot already above max target ratio (18g -> 48g, medium) omits yield push and advises finer grind', () => {
+      const shot = makeShot({
+        beanId: BEAN_MEDIUM.id,
+        grindSetting: 25,
+        doseG: 18,
+        yieldG: 48,
+        totalTimeS: 33, // target = 4 + 22 * 1.333 = 33.3
+        tasteBalance: 'sour',
+      });
+
+      const tr = getDialInAdvice(shot, BEAN_MEDIUM, EQUIPMENT_BAMBINO_DF54, 'tr', []);
+      const en = getDialInAdvice(shot, BEAN_MEDIUM, EQUIPMENT_BAMBINO_DF54, 'en', []);
+      assert.match(tr.suggestion, /24\.5 \(-0\.5\)/);
+      assert.doesNotMatch(tr.suggestion, /\b4[567] g\b|uzat/i);
+      assert.match(en.suggestion, /24\.5 \(-0\.5\)/);
+      assert.doesNotMatch(en.suggestion, /\b4[567] g\b|pull longer/i);
+    });
+
+    it('light + fixedTemp sour at max ratio (18g -> 49g) and max PI (10s) falls back to grinding finer', () => {
+      const shot = makeShot({
+        beanId: BEAN_LIGHT.id,
+        grindSetting: 25,
+        doseG: 18,
+        yieldG: 49,
+        preInfusionS: 10,
+        totalTimeS: 41, // target = 10 + 23 * 1.36 = 41.3
+        tasteBalance: 'sour',
+      });
+
+      const tr = getDialInAdvice(shot, BEAN_LIGHT, EQUIPMENT_BAMBINO_DF54, 'tr', []);
+      const en = getDialInAdvice(shot, BEAN_LIGHT, EQUIPMENT_BAMBINO_DF54, 'en', []);
+      assert.match(tr.suggestion, /24\.5 \(-0\.5\)/);
+      assert.match(en.suggestion, /24\.5 \(-0\.5\)/);
+    });
+
+    it('ignores older sour shot superseded by a newer clean balanced pull at <= that yield', () => {
+      const oldSour = makeShot({
+        timestamp: '2026-12-10T08:00:00.000Z',
+        grindSetting: 25,
+        doseG: 18,
+        yieldG: 38,
+        totalTimeS: 25,
+        tasteBalance: 'sour',
+      });
+      const newerBalanced = makeShot({
+        timestamp: '2026-12-10T08:10:00.000Z',
+        grindSetting: 25,
+        doseG: 18,
+        yieldG: 38,
+        totalTimeS: 25,
+        tasteBalance: 'balanced',
+        tags: [],
+        rating: 9,
+      });
+      const currentAstringent = makeShot({
+        timestamp: '2026-12-10T08:20:00.000Z',
+        grindSetting: 25,
+        doseG: 18,
+        yieldG: 42,
+        totalTimeS: 26,
+        tasteBalance: 'balanced',
+        tags: ['astringent'],
+      });
+
+      const history = [oldSour, newerBalanced];
+      const tr = getDialInAdvice(currentAstringent, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'tr', history);
+      const en = getDialInAdvice(currentAstringent, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'en', history);
+      assert.match(tr.suggestion, /\b39 g\b/);
+      assert.doesNotMatch(tr.suggestion, /38 g ekşi/i);
+      assert.match(en.suggestion, /\b39 g\b/);
+      assert.doesNotMatch(en.suggestion, /38 g sour/i);
+    });
+
+    it('medium-roast Robusta bitter enters dark/Robusta block cleanly', () => {
+      const shot = makeShot({
+        beanId: BEAN_MEDIUM_ROBUSTA.id,
+        doseG: 18,
+        yieldG: 42,
+        preInfusionS: 5,
+        totalTimeS: 26,
+        tasteBalance: 'bitter',
+      });
+
+      const tr = getDialInAdvice(shot, BEAN_MEDIUM_ROBUSTA, EQUIPMENT_BAMBINO_DF54, 'tr', []);
+      const en = getDialInAdvice(shot, BEAN_MEDIUM_ROBUSTA, EQUIPMENT_BAMBINO_DF54, 'en', []);
+      assert.match(tr.suggestion, /ön demlemeyi 4 sn/i);
+      assert.match(en.suggestion, /pre-infusion to 4 s/i);
+    });
+
+    it('moderately fast bitter on medium bean (timeError = -5) does NOT advise coarsening', () => {
+      const shot = makeShot({
+        beanId: BEAN_MEDIUM.id,
+        grindSetting: 25,
+        doseG: 18,
+        yieldG: 42,
+        preInfusionS: 4,
+        totalTimeS: 24, // target = 4 + 22 * (42/36) = 29.67 -> timeError = -5.67
+        tasteBalance: 'bitter',
+      });
+
+      const tr = getDialInAdvice(shot, BEAN_MEDIUM, EQUIPMENT_BAMBINO_DF54, 'tr', []);
+      const en = getDialInAdvice(shot, BEAN_MEDIUM, EQUIPMENT_BAMBINO_DF54, 'en', []);
+      assert.doesNotMatch(tr.suggestion, /25\.5|\+0\.5/);
+      assert.doesNotMatch(en.suggestion, /25\.5|\+0\.5|coarsen/i);
+    });
+  });
 });
