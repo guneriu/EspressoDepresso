@@ -1,5 +1,5 @@
 import type { Bean, EquipmentSetup, Language, Shot } from '../types';
-import { calcRatioNumber } from './coffeeMath';
+import { calcRatioNumber } from './coffeeMath.ts';
 
 export interface CoachAdvice {
   headline: string;
