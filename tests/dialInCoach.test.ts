@@ -160,4 +160,82 @@ describe('dialInCoach', () => {
     assert.equal(BEAN_MEDIUM.roastLevel, 'medium');
     assert.equal(BEAN_MEDIUM_ROBUSTA.roastLevel, 'medium');
   });
+
+  describe('Step 2: Pre-infusion boundary guards', () => {
+    it('omits PI drop clause for balanced + astringent when PI is at floor (4s) or below floor (2s)', () => {
+      for (const pi of [4, 2]) {
+        const shot = makeShot({
+          tasteBalance: 'balanced',
+          tags: ['astringent'],
+          preInfusionS: pi,
+          totalTimeS: 25,
+          yieldG: 40,
+        });
+        const tr = getDialInAdvice(shot, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'tr', []);
+        const en = getDialInAdvice(shot, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'en', []);
+        assert.doesNotMatch(tr.suggestion, /ön demleme|4 sn/i);
+        assert.doesNotMatch(en.suggestion, /pre-infusion|4 s\b/i);
+      }
+    });
+
+    it('recommends dropping PI to 5s for balanced + astringent when PI is 7s', () => {
+      const shot = makeShot({
+        tasteBalance: 'balanced',
+        tags: ['astringent'],
+        preInfusionS: 7,
+        totalTimeS: 28,
+        yieldG: 40,
+      });
+      const tr = getDialInAdvice(shot, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'tr', []);
+      const en = getDialInAdvice(shot, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'en', []);
+      assert.match(tr.suggestion, /ön demlemeyi 5 sn/i);
+      assert.match(en.suggestion, /pre-infusion to 5 s/i);
+    });
+
+    it('omits PI drop clause for dark bitter when PI is at floor (3s) or below floor (2s)', () => {
+      for (const pi of [3, 2]) {
+        const shot = makeShot({
+          tasteBalance: 'bitter',
+          preInfusionS: pi,
+          totalTimeS: 25,
+          yieldG: 38,
+        });
+        const tr = getDialInAdvice(shot, BEAN_ANDRASCHKO, EQUIPMENT_BAMBINO_DF54, 'tr', []);
+        const en = getDialInAdvice(shot, BEAN_ANDRASCHKO, EQUIPMENT_BAMBINO_DF54, 'en', []);
+        assert.doesNotMatch(tr.suggestion, /ön demleme|3 sn/i);
+        assert.doesNotMatch(en.suggestion, /pre-infusion|3 s\b/i);
+      }
+    });
+
+    it('omits PI extend clause when PI is already at maxPi (10s) for gushed, fast&sour, and light+fixedTemp sour', () => {
+      const gushed = makeShot({
+        tasteBalance: 'sour',
+        tags: ['gushed'],
+        preInfusionS: 10,
+        totalTimeS: 18,
+      });
+      const fastSour = makeShot({
+        tasteBalance: 'sour',
+        preInfusionS: 10,
+        totalTimeS: 25, // target = 10 + 20 = 30 -> timeError = -5 <= -3
+      });
+      const lightSour = makeShot({
+        beanId: BEAN_LIGHT.id,
+        tasteBalance: 'sour',
+        preInfusionS: 10,
+        totalTimeS: 33, // target = 10 + 23 = 33 -> timeError = 0
+      });
+
+      for (const [shot, bean] of [
+        [gushed, BEAN_BLACKCAP],
+        [fastSour, BEAN_BLACKCAP],
+        [lightSour, BEAN_LIGHT],
+      ] as const) {
+        const tr = getDialInAdvice(shot, bean, EQUIPMENT_BAMBINO_DF54, 'tr', []);
+        const en = getDialInAdvice(shot, bean, EQUIPMENT_BAMBINO_DF54, 'en', []);
+        assert.doesNotMatch(tr.suggestion, /ön demleme|10 sn/i);
+        assert.doesNotMatch(en.suggestion, /pre-infusion|10 s\b/i);
+      }
+    });
+  });
 });

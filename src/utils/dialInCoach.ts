@@ -63,6 +63,21 @@ function compressTimeError(timeError: number): number {
   return Math.sign(timeError) * eff;
 }
 
+function computeShortenedPi(currentPi: number, delta: number, floor: number): number | null {
+  const target = Math.max(floor, currentPi - delta);
+  return target < currentPi ? target : null;
+}
+
+function computeExtendedPi(
+  currentPi: number,
+  delta: number,
+  maxPi: number,
+  minTarget = 0,
+): number | null {
+  const target = Math.min(maxPi, Math.max(currentPi + delta, minTarget));
+  return target > currentPi ? target : null;
+}
+
 export function getDialInAdvice(
   shot: Shot,
   bean: Bean | undefined,
@@ -383,7 +398,7 @@ export function getDialInAdvice(
   if (shot.tags.includes('gushed') || timeError <= -8) {
     const { nextGrind, method } = solveNextGrind();
     const delta = nextGrind - shot.grindSetting;
-    const suggestedPi = Math.min(maxPi, Math.max(shot.preInfusionS + 2, 7));
+    const suggestedPi = computeExtendedPi(shot.preInfusionS, 2, maxPi, 7);
     const methodBadgeEn =
       method === 'bracket'
         ? ' (interpolated from your recent pulls)'
@@ -402,14 +417,14 @@ export function getDialInAdvice(
           headline: `Çok hızlı aktı (${shot.totalTimeS} sn · hedef ~${targetRounded} sn)`,
           suggestion: `${grinderName} ayarını ${formatGrind(nextGrind, step)} (${formatDeltaGrind(delta, step)}) inceltin${methodBadgeTr}${
             isDecaf ? ' (kafeinsiz çekirdekler genelde daha ince öğütüm ister)' : ''
-          } ve ön demlemeyi ${suggestedPi} sn yapmayı deneyin.${driftNote}`,
+          }${suggestedPi !== null ? ` ve ön demlemeyi ${suggestedPi} sn yapmayı deneyin` : ''}.${driftNote}`,
           severity: 'warning',
         }
       : {
           headline: `Shot ran very fast (${shot.totalTimeS} s · target ~${targetRounded} s)`,
           suggestion: `Grind finer to ${grinderName} ${formatGrind(nextGrind, step)} (${formatDeltaGrind(delta, step)})${methodBadgeEn}${
             isDecaf ? ' (decaf typically needs a finer grind)' : ''
-          } and try ${suggestedPi} s pre-infusion.${driftNote}`,
+          }${suggestedPi !== null ? ` and try ${suggestedPi} s pre-infusion` : ''}.${driftNote}`,
           severity: 'warning',
         };
   }
@@ -421,16 +436,20 @@ export function getDialInAdvice(
         doseRelativeYieldFloor,
         Math.round(Math.min(shot.yieldG - 3, shot.doseG * 1.8)),
       );
-      const shorterPi = Math.max(4, shot.preInfusionS - 2);
+      const shorterPi = computeShortenedPi(shot.preInfusionS, 2, 4);
       return lang === 'tr'
         ? {
             headline: `Dengeli ama burukluk (astringent) var (${shot.totalTimeS} sn)`,
-            suggestion: `Burukluk hafif fazla ekstraksiyon veya mikro kanallanma işaretidir — çıktıyı uzatmayın; ${shorterYield} g’a (1:${(shorterYield / shot.doseG).toFixed(1)}) kısaltın ve ön demlemeyi ${shorterPi} sn’ye düşürün.${driftNote}`,
+            suggestion: `Burukluk hafif fazla ekstraksiyon veya mikro kanallanma işaretidir — çıktıyı uzatmayın; ${shorterYield} g’a (1:${(shorterYield / shot.doseG).toFixed(1)}) kısaltın${
+              shorterPi !== null ? ` ve ön demlemeyi ${shorterPi} sn’ye düşürün` : ''
+            }.${driftNote}`,
             severity: 'adjust',
           }
         : {
             headline: `Balanced but astringent finish (${shot.totalTimeS} s)`,
-            suggestion: `Astringency points to slight over-extraction or micro-channeling — do NOT pull longer; shorten yield to ${shorterYield} g (1:${(shorterYield / shot.doseG).toFixed(1)}) and drop pre-infusion to ${shorterPi} s.${driftNote}`,
+            suggestion: `Astringency points to slight over-extraction or micro-channeling — do NOT pull longer; shorten yield to ${shorterYield} g (1:${(shorterYield / shot.doseG).toFixed(1)})${
+              shorterPi !== null ? ` and drop pre-infusion to ${shorterPi} s` : ''
+            }.${driftNote}`,
             severity: 'adjust',
           };
     }
@@ -469,22 +488,26 @@ export function getDialInAdvice(
     if (timeError <= -3) {
       const { nextGrind } = solveNextGrind();
       const delta = nextGrind - shot.grindSetting;
-      const nextPi = Math.min(maxPi, shot.preInfusionS + 2);
+      const nextPi = computeExtendedPi(shot.preInfusionS, 2, maxPi);
       return lang === 'tr'
         ? {
             headline: `Hızlı (${shot.totalTimeS} sn) ve ekşi`,
-            suggestion: `${grinderName} ${formatGrind(nextGrind, step)} (${formatDeltaGrind(delta, step)}) deneyin veya ön demlemeyi ${nextPi} sn’ye uzatın.${driftNote}`,
+            suggestion: `${grinderName} ${formatGrind(nextGrind, step)} (${formatDeltaGrind(delta, step)}) deneyin${
+              nextPi !== null ? ` veya ön demlemeyi ${nextPi} sn’ye uzatın` : ''
+            }.${driftNote}`,
             severity: 'adjust',
           }
         : {
             headline: `Fast (${shot.totalTimeS} s) & sour`,
-            suggestion: `Grind finer to ${grinderName} ${formatGrind(nextGrind, step)} (${formatDeltaGrind(delta, step)}) or extend pre-infusion to ${nextPi} s.${driftNote}`,
+            suggestion: `Grind finer to ${grinderName} ${formatGrind(nextGrind, step)} (${formatDeltaGrind(delta, step)})${
+              nextPi !== null ? ` or extend pre-infusion to ${nextPi} s` : ''
+            }.${driftNote}`,
             severity: 'adjust',
           };
     }
 
     const longerYield = Math.round(shot.doseG * clamp(ratio + 0.3, 2.2, 2.6));
-    const nextPi = Math.min(maxPi, shot.preInfusionS + 2);
+    const nextPi = computeExtendedPi(shot.preInfusionS, 2, maxPi);
     const fine1 = moveGrind(-1);
     const delta1 = fine1 - shot.grindSetting;
 
@@ -493,7 +516,9 @@ export function getDialInAdvice(
           headline: `Süre hedefte (${shot.totalTimeS} sn) ama ekşi`,
           suggestion:
             isLight && fixedTemp
-              ? `Sabit ~${brewTemp} °C sıcaklıkta açık kavrum için çıktıyı ${longerYield} g’a (1:${(longerYield / shot.doseG).toFixed(1)}) uzatın ve ön demlemeyi ${nextPi} sn yapın.${driftNote}`
+              ? `Sabit ~${brewTemp} °C sıcaklıkta açık kavrum için çıktıyı ${longerYield} g’a (1:${(longerYield / shot.doseG).toFixed(1)}) uzatın${
+                  nextPi !== null ? ` ve ön demlemeyi ${nextPi} sn yapın` : ''
+                }.${driftNote}`
               : `${grinderName} ayarını ${formatGrind(fine1, step)} (${formatDeltaGrind(delta1, step)}) inceltin veya çıktıyı ${longerYield} g’a uzatarak ekstraksiyonu artırın.${driftNote}`,
           severity: 'adjust',
         }
@@ -501,7 +526,9 @@ export function getDialInAdvice(
           headline: `On-time (${shot.totalTimeS} s) but sour`,
           suggestion:
             isLight && fixedTemp
-              ? `With fixed ~${brewTemp} °C on a light roast, push yield to ${longerYield} g (1:${(longerYield / shot.doseG).toFixed(1)}) and extend pre-infusion to ${nextPi} s.${driftNote}`
+              ? `With fixed ~${brewTemp} °C on a light roast, push yield to ${longerYield} g (1:${(longerYield / shot.doseG).toFixed(1)})${
+                  nextPi !== null ? ` and extend pre-infusion to ${nextPi} s` : ''
+                }.${driftNote}`
               : `Nudge finer to ${grinderName} ${formatGrind(fine1, step)} (${formatDeltaGrind(delta1, step)}) or pull longer to ${longerYield} g to boost extraction.${driftNote}`,
           severity: 'adjust',
         };
@@ -510,7 +537,7 @@ export function getDialInAdvice(
   // Step 9: Bitter / Over-extracted
   if (isDark && (withMilk || timeError <= 4) && ratio > 1.85) {
     const shorterYield = Math.max(doseRelativeYieldFloor, Math.round(shot.doseG * 1.8));
-    const shorterPi = Math.max(3, shot.preInfusionS - 1);
+    const shorterPi = computeShortenedPi(shot.preInfusionS, 1, 3);
     const coarseHint = timeError > 3 ? moveGrind(1) : null;
 
     return lang === 'tr'
@@ -520,7 +547,9 @@ export function getDialInAdvice(
             coarseHint
               ? `${grinderName} ${formatGrind(coarseHint, step)} (+${formatGrind(step, step)}) deneyin, `
               : 'Öğütümü koruyup '
-          }çıktıyı ${shorterYield} g’a (1:1.8) kısaltın ve ön demlemeyi ${shorterPi} sn’ye düşürün${
+          }çıktıyı ${shorterYield} g’a (1:1.8) kısaltın${
+            shorterPi !== null ? ` ve ön demlemeyi ${shorterPi} sn’ye düşürün` : ''
+          }${
             withMilk ? ' — sütlü içecekte çok daha tatlı ve yoğun olur' : ''
           }.${driftNote}`,
           severity: 'adjust',
@@ -531,7 +560,9 @@ export function getDialInAdvice(
             coarseHint
               ? `Try ${grinderName} ${formatGrind(coarseHint, step)} (+${formatGrind(step, step)}), `
               : 'Keep grind, '
-          }shorten yield to ${shorterYield} g (1:1.8) & drop pre-infusion to ${shorterPi} s${
+          }shorten yield to ${shorterYield} g (1:1.8)${
+            shorterPi !== null ? ` and drop pre-infusion to ${shorterPi} s` : ''
+          }${
             withMilk ? ' for sweeter, punchier milk drinks' : ''
           }.${driftNote}`,
           severity: 'adjust',
