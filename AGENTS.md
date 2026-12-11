@@ -13,6 +13,15 @@ Always prefer the `Makefile` targets or npm scripts:
 - `make typecheck` — run `npx tsc -b --noEmit`
 - `make build` / `npm run build` — strict TypeScript check + production PWA build
 - `make preview` / `npm run preview` — preview production PWA build (`--host`)
+- `node --test tests/dialInCoach.test.ts` — run Dial-In Coach unit tests (Node 26 native TS)
+
+## Deployment (Cloudflare Workers)
+- **Worker & Hosting:** Deployed as a Cloudflare Worker (`espressodepresso`, Worker ID / script tag: `aa216cc5950e4983be810acebb5f4a36`) serving `./dist` as Static Assets with SPA fallback (`wrangler.jsonc`).
+- **Live URL:** `https://espressodepresso.guneriu.workers.dev`
+- **Auto-Deploy on Push:** Cloudflare Workers Builds is connected to GitHub `guneriu/EspressoDepresso` (`main` branch). Every `git push origin main` automatically triggers `npm run build` followed by `npx wrangler deploy`. Local commits are **not** deployed until pushed to `origin/main` (`.github/workflows/ci.yml` only runs `tsc -b --noEmit` and `npm run build`).
+- **Cloudflare CLI (`cf`):** The installed CLI on this machine is `cf` (aliased as `cloudflare`), not global `wrangler`:
+  - Check live deployments: `cf workers deployments list --worker espressodepresso --per-page 5`
+  - Check Git-triggered builds: `cf builds list --worker aa216cc5950e4983be810acebb5f4a36 --per-page 5` — **must pass the Worker ID UUID (`aa216cc5950e4983be810acebb5f4a36`), not the name `espressodepresso`**, or the API returns `[]`.
 
 ## Non-Negotiable Conventions
 

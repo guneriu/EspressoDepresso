@@ -32,8 +32,11 @@ puckyeah/
 │   ├── index.css               # Tailwind v4 + light-dark() tokens + table/dialog CSS
 │   ├── App.tsx                 # Root state, IndexedDB hydration, bottom nav shell
 │   └── main.tsx                # React entry point
+├── tests/
+│   └── dialInCoach.test.ts     # Node 26 native unit tests for Dial-In Coach
 ├── index.html                  # FOUC-free color-scheme bootstrap & PWA meta tags
 ├── vite.config.ts              # Vite + Tailwind + Workbox PWA precaching config
+├── wrangler.jsonc              # Cloudflare Workers Static Assets config (SPA fallback)
 └── Makefile                    # Common developer & preview commands
 ```
 
@@ -78,3 +81,9 @@ Evaluates rules in priority order without external APIs using strictly prior com
 - **Native Modal Dialogs:** `ModalDialog` uses `<dialog>` with `showModal()`, `closedby="any"` (with a pointer-bounds light-dismiss fallback), `overscroll-behavior: contain`, and native focus management.
 - **Responsive Reference Table:** Semantic `<table>` inside a `role="region"` + `tabindex="0"` container using `position: sticky` headers and `@container` queries (`src/index.css`) to remain compact and scannable on 390px viewports.
 - **Offline PWA:** `vite-plugin-pwa` generates `manifest.webmanifest` and a Workbox service worker (`registerType: 'autoUpdate'`) precaching all JS, CSS, HTML, and SVG assets.
+
+## 5. Hosting, Deployment & CI
+
+- **Cloudflare Workers Static Assets:** Configured in `wrangler.jsonc` (`name: "espressodepresso"`, Worker ID `aa216cc5950e4983be810acebb5f4a36`) to serve `./dist` with `not_found_handling: "single-page-application"` at `https://espressodepresso.guneriu.workers.dev`.
+- **Auto-Deploy Pipeline:** Cloudflare Workers Builds watches the `main` branch of `guneriu/EspressoDepresso` and runs `npm run build` + `npx wrangler deploy` on every push to `main`. GitHub Actions (`.github/workflows/ci.yml`) runs `npx tsc -b --noEmit` and `npm run build` on pushes and PRs to `main`.
+- **Dynamic Coach Evaluation:** `CoachAdvice` is computed dynamically on render (`ShotLoggerView.tsx` on save, `HistoryView.tsx` on expand) rather than persisted in IndexedDB, so deploying updates to `dialInCoach.ts` retroactively updates coach advice for historical shots once the PWA service worker refreshes.
