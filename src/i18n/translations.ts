@@ -52,6 +52,7 @@ export interface Translations {
     prefilledFromLast: string;
     prefilledFromRepeat: string;
     draftRestored: string;
+    discardDraft: string;
     timer: {
       title: string;
       start: string;
@@ -275,6 +276,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       prefilledFromLast: 'Auto-filled from last shot',
       prefilledFromRepeat: 'Pre-filled via Repeat',
       draftRestored: 'Unsaved draft restored',
+      discardDraft: 'Clear',
       timer: {
         title: '3-Stage Shot Timer',
         start: 'Start Pull',
@@ -520,6 +522,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       prefilledFromLast: 'Son shot verileriyle dolduruldu',
       prefilledFromRepeat: 'Tekrarla ile dolduruldu',
       draftRestored: 'Kaydedilmemiş taslak geri yüklendi',
+      discardDraft: 'Temizle',
       timer: {
         title: '3 Aşamalı Shot Kronometresi',
         start: 'Başlat',

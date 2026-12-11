@@ -11,6 +11,7 @@ import {
   Timer,
   ArrowRight,
   Plus,
+  X,
 } from 'lucide-react';
 import type {
   BasketType,
@@ -214,6 +215,12 @@ export function ShotLoggerView({
   // Auto-persist unsaved shot draft to localStorage so mobile reloads never lose data
   useEffect(() => {
     if (!beanId) return;
+    const dirty =
+      isDraftDirty || timerRunning || elapsedMs > 0 || notes.length > 0 || tags.length > 0;
+    if (!dirty) {
+      clearShotDraft();
+      return;
+    }
     const draft: ShotDraft = {
       beanId,
       grindSetting,
@@ -233,7 +240,7 @@ export function ShotLoggerView({
       elapsedMs,
       piMarked,
       dripMarked,
-      dirty: isDraftDirty || timerRunning || elapsedMs > 0 || notes.length > 0 || tags.length > 0,
+      dirty,
     };
     try {
       localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
@@ -309,6 +316,16 @@ export function ShotLoggerView({
 
   const markDirty = () => setIsDraftDirty(true);
 
+  const resetTransientDraftFields = () => {
+    handleTimerReset();
+    setTasteBalance('balanced');
+    setTags([]);
+    setRating(7);
+    setNotes('');
+    setIsDraftDirty(false);
+    clearShotDraft();
+  };
+
   const toggleTag = (tag: TasteTag) => {
     markDirty();
     setTags((prev) => (prev.includes(tag) ? prev.filter((x) => x !== tag) : [...prev, tag]));
@@ -317,7 +334,18 @@ export function ShotLoggerView({
   const handleBeanChange = (nextBeanId: string) => {
     setBeanId(nextBeanId);
     onClearRepeatSource();
+    resetTransientDraftFields();
     applyLastShotForBean(nextBeanId);
+  };
+
+  const handleDiscardDraft = () => {
+    onClearRepeatSource();
+    resetTransientDraftFields();
+    if (beanId) {
+      applyLastShotForBean(beanId);
+    } else {
+      setPrefillBadge('none');
+    }
   };
 
   const handleSave = async () => {
@@ -344,15 +372,12 @@ export function ShotLoggerView({
 
     await onSaveShot(newShot);
     onClearRepeatSource();
-    handleTimerReset();
-    clearShotDraft();
-    setIsDraftDirty(false);
+    resetTransientDraftFields();
     setPrefillBadge('last');
 
     const selectedBean = beans.find((b) => b.id === beanId);
     const advice = getDialInAdvice(newShot, selectedBean, equipment, lang, shots);
     setSavedCoach({ advice, shot: newShot });
-    setNotes('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -454,25 +479,38 @@ export function ShotLoggerView({
         className="rounded-2xl p-3.5 border"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
-        <div className="flex items-center justify-between mb-1.5">
+        <div className="flex items-center justify-between gap-2 mb-1.5">
           <label
             htmlFor="shot-bean-select"
-            className="text-xs font-semibold uppercase tracking-wider"
+            className="text-xs font-semibold uppercase tracking-wider shrink-0"
             style={{ color: 'var(--text-muted)' }}
           >
             {t.logger.selectBean}
           </label>
-          {prefillBadge !== 'none' && (
-            <span
-              className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
+          {prefillBadge === 'draft' ? (
+            <button
+              type="button"
+              onClick={handleDiscardDraft}
+              aria-label={`${t.logger.draftRestored} — ${t.logger.discardDraft}`}
+              className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full cursor-pointer transition-opacity active:opacity-80"
               style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
             >
-              {prefillBadge === 'repeat'
-                ? t.logger.prefilledFromRepeat
-                : prefillBadge === 'draft'
-                  ? t.logger.draftRestored
+              <span>{t.logger.draftRestored}</span>
+              <span className="opacity-60">·</span>
+              <span className="underline underline-offset-2">{t.logger.discardDraft}</span>
+              <X className="w-3.5 h-3.5 shrink-0" />
+            </button>
+          ) : (
+            prefillBadge !== 'none' && (
+              <span
+                className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+              >
+                {prefillBadge === 'repeat'
+                  ? t.logger.prefilledFromRepeat
                   : t.logger.prefilledFromLast}
-            </span>
+              </span>
+            )
           )}
         </div>
         <select
