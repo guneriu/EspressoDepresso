@@ -546,4 +546,91 @@ describe('dialInCoach', () => {
       assert.doesNotMatch(en.suggestion, /25\.5|\+0\.5|coarsen/i);
     });
   });
+
+  describe('Step 4: Fast+bitter guard & normalized Tier A/B grind bisection', () => {
+    it('Andraschko Dec 8 fast+bitter shot never advises grinding finer or extending PI to 9s', () => {
+      const shot = makeShot({
+        beanId: BEAN_ANDRASCHKO.id,
+        grindSetting: 31,
+        doseG: 16.7,
+        yieldG: 39.4,
+        preInfusionS: 7,
+        firstDripS: 7,
+        totalTimeS: 22, // target = 7 + 20 * (39.4 / 33.4) = 30.59 -> timeError = -8.59 <= -8
+        tasteBalance: 'bitter',
+        tags: ['astringent'],
+        rating: 4,
+      });
+
+      const tr = getDialInAdvice(shot, BEAN_ANDRASCHKO, EQUIPMENT_BAMBINO_DF54, 'tr', []);
+      const en = getDialInAdvice(shot, BEAN_ANDRASCHKO, EQUIPMENT_BAMBINO_DF54, 'en', []);
+
+      for (const res of [tr, en]) {
+        assert.equal(res.severity, 'warning');
+        assert.doesNotMatch(res.suggestion, /29\.5|30\.0|30\.5|9 sn|9 s\b/i);
+        assert.match(res.suggestion, /WDT/i);
+        assert.match(res.suggestion, /\b34 g\b/);
+      }
+    });
+
+    it('fast+sour (22s, sour, timeError <= -8) still hits Step 6 Gushed and advises grinding finer', () => {
+      const shot = makeShot({
+        beanId: BEAN_BLACKCAP.id,
+        grindSetting: 28,
+        doseG: 18,
+        yieldG: 36,
+        preInfusionS: 4,
+        firstDripS: 5,
+        totalTimeS: 15, // target = 4 + 20 = 24 -> timeError = -9 <= -8
+        tasteBalance: 'sour',
+        tags: [],
+      });
+
+      const tr = getDialInAdvice(shot, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'tr', []);
+      const en = getDialInAdvice(shot, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'en', []);
+
+      assert.equal(tr.severity, 'warning');
+      assert.equal(en.severity, 'warning');
+      assert.match(tr.suggestion, /inceltin/i);
+      assert.match(en.suggestion, /Grind finer/i);
+    });
+
+    it('mixed-yield Tier A/B bisection normalizes per-shot timeError (46g/30s vs 36g/16s)', () => {
+      // BEAN_BLACKCAP (targetPressMid = 20):
+      // prior: 18g -> 46g, PI 4s, 30s -> target = 4 + 20 * (46/36) = 29.56s -> err = +0.44s (NOT slow > +2)
+      // current: 18g -> 36g, PI 4s, 16s -> target = 24s -> err = -8s
+      const prior46g = makeShot({
+        id: 'prior-46g',
+        timestamp: '2026-12-10T08:00:00.000Z',
+        beanId: BEAN_BLACKCAP.id,
+        grindSetting: 26.5,
+        doseG: 18,
+        yieldG: 46,
+        preInfusionS: 4,
+        firstDripS: 5,
+        totalTimeS: 30,
+        tasteBalance: 'balanced',
+      });
+      const current36g = makeShot({
+        id: 'current-36g',
+        timestamp: '2026-12-10T08:10:00.000Z',
+        beanId: BEAN_BLACKCAP.id,
+        grindSetting: 27.5,
+        doseG: 18,
+        yieldG: 36,
+        preInfusionS: 4,
+        firstDripS: 5,
+        totalTimeS: 16,
+        tasteBalance: 'sour',
+      });
+
+      const tr = getDialInAdvice(current36g, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'tr', [prior46g]);
+      const en = getDialInAdvice(current36g, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'en', [prior46g]);
+
+      for (const res of [tr, en]) {
+        assert.match(res.suggestion, /26\.5/);
+        assert.doesNotMatch(res.suggestion, /27\.0/);
+      }
+    });
+  });
 });

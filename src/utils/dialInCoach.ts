@@ -367,10 +367,11 @@ export function getDialInAdvice(
   // Step 3: 3-Tier Bounded Grind Solver (Tier A Bracket -> Tier B Empirical -> Tier C Nonlinear Physics)
   const solveNextGrind = (): { nextGrind: number; method: 'bracket' | 'empirical' | 'physics' } => {
     const allClean = [shot, ...comparableShots];
+    const errOf = (s: Shot) => s.totalTimeS - computeTargetTotalTime(s, bean);
 
     // Tier A: Damped Secant Bracket Bisection (tightest slow & fast pulls around target)
-    const slowCandidates = allClean.filter((s) => s.totalTimeS > targetTotalMid + 2);
-    const fastCandidates = allClean.filter((s) => s.totalTimeS < targetTotalMid - 2);
+    const slowCandidates = allClean.filter((s) => errOf(s) > 2);
+    const fastCandidates = allClean.filter((s) => errOf(s) < -2);
 
     if (slowCandidates.length > 0 && fastCandidates.length > 0) {
       // Highest grind (coarsest) among slow shots, lowest grind (finest) among fast shots
@@ -378,10 +379,10 @@ export function getDialInAdvice(
       const bestFast = [...fastCandidates].sort((a, b) => a.grindSetting - b.grindSetting)[0];
 
       const gSpan = bestFast.grindSetting - bestSlow.grindSetting;
-      const tSpan = bestSlow.totalTimeS - bestFast.totalTimeS;
+      const tSpan = errOf(bestSlow) - errOf(bestFast);
 
       if (gSpan > step * 0.5 && tSpan >= 5 && gSpan / step <= maxSafeSteps * 2.5) {
-        const w = clamp((targetTotalMid - bestFast.totalTimeS) / tSpan, 0.25, 0.75);
+        const w = clamp((0 - errOf(bestFast)) / tSpan, 0.25, 0.75);
         const rawTarget = bestFast.grindSetting - w * gSpan;
         let next = snapToGrinder(rawTarget);
 
@@ -404,7 +405,7 @@ export function getDialInAdvice(
       const finest = sortedByGrind[0];
       const coarsest = sortedByGrind[sortedByGrind.length - 1];
       const gSpan = coarsest.grindSetting - finest.grindSetting;
-      const tSpan = finest.totalTimeS - coarsest.totalTimeS;
+      const tSpan = errOf(finest) - errOf(coarsest);
 
       if (gSpan >= minSpan && tSpan >= 3) {
         const rawSecPerStep = tSpan / (gSpan / step);
@@ -521,6 +522,52 @@ export function getDialInAdvice(
 
   // Step 6: Gushed / Severely Fast Shot
   if (shot.tags.includes('gushed') || timeError <= -8) {
+    if (shot.tasteBalance === 'bitter') {
+      const yieldRes =
+        ratio > 1.95
+          ? resolveYieldTarget(shot, 'shorten', sameGrindComparable, {
+              doseRelativeYieldFloor,
+              isDark,
+              isLight,
+              hasRobusta,
+              stepMode: 'standard',
+            })
+          : null;
+
+      const yieldClauseTr =
+        yieldRes &&
+        (yieldRes.kind === 'bisect' || yieldRes.kind === 'step') &&
+        yieldRes.targetYieldG !== undefined
+          ? ` ve çıktıyı ${yieldRes.targetYieldG} g’a (1:${(yieldRes.targetYieldG / shot.doseG).toFixed(1)}) kısaltın${
+              yieldRes.kind === 'bisect' && yieldRes.sourFloorG !== undefined
+                ? ` (${yieldRes.sourFloorG} g ekşi alt sınırı)`
+                : ''
+            }`
+          : '';
+      const yieldClauseEn =
+        yieldRes &&
+        (yieldRes.kind === 'bisect' || yieldRes.kind === 'step') &&
+        yieldRes.targetYieldG !== undefined
+          ? ` and shorten yield to ${yieldRes.targetYieldG} g (1:${(yieldRes.targetYieldG / shot.doseG).toFixed(1)})${
+              yieldRes.kind === 'bisect' && yieldRes.sourFloorG !== undefined
+                ? ` (${yieldRes.sourFloorG} g sour floor)`
+                : ''
+            }`
+          : '';
+
+      return lang === 'tr'
+        ? {
+            headline: `Hızlı aktı ama acı/buruk (${shot.totalTimeS} sn · hedef ~${targetRounded} sn)`,
+            suggestion: `Hızlı akışa rağmen acılık kanallanma veya yüksek oranda fazla ekstraksiyon işaretidir — daha ince öğütmeyin ve ön demlemeyi uzatmayın. WDT ve düz tamp ile puck hazırlığına odaklanın${yieldClauseTr}.${driftNote}`,
+            severity: 'warning',
+          }
+        : {
+            headline: `Ran fast yet tasted bitter (${shot.totalTimeS} s · target ~${targetRounded} s)`,
+            suggestion: `Fast flow with bitter taste points to channeling or high-ratio over-extraction — do NOT grind finer or extend pre-infusion. Focus on WDT and level tamping${yieldClauseEn}.${driftNote}`,
+            severity: 'warning',
+          };
+    }
+
     const { nextGrind, method } = solveNextGrind();
     const delta = nextGrind - shot.grindSetting;
     const suggestedPi = computeExtendedPi(shot.preInfusionS, 2, maxPi, 7);
