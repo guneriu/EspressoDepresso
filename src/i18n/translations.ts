@@ -111,10 +111,21 @@ export interface Translations {
     downloadGuide: string;
     uploadGuide: string;
     removeGuide: string;
-    trendTitle: string;
     trendGrind: string;
     trendTime: string;
-    trendHint: string;
+    chart: {
+      ratioTitle: string;
+      grindTimeTitle: string;
+      targetBand: (lo: string, hi: string) => string;
+      dialingIn: string;
+      grindAxis: string;
+      timeAxis: string;
+      bestRatio: string;
+      bestGrind: string;
+      bestTime: string;
+      ariaRatio: string;
+      ariaGrindTime: string;
+    };
     refTableTitle: string;
     tableCols: {
       date: string;
@@ -335,10 +346,21 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       downloadGuide: 'Download / Print',
       uploadGuide: 'Attach Guide Image',
       removeGuide: 'Remove Guide',
-      trendTitle: 'Dial-In Trend',
       trendGrind: 'Grind',
-      trendTime: 'Time (s)',
-      trendHint: '#1 oldest → latest · Tap a shot to inspect',
+      trendTime: 'Time',
+      chart: {
+        ratioTitle: '1 · Ratio History',
+        grindTimeTitle: '2 · Grind & Time',
+        targetBand: (lo, hi) => `★ Target ${lo}–${hi}`,
+        dialingIn: 'Dialing in…',
+        grindAxis: 'GRIND',
+        timeAxis: 'TIME',
+        bestRatio: 'Best Ratio',
+        bestGrind: 'Best Grind',
+        bestTime: 'Best Time',
+        ariaRatio: 'Brew ratio history chart',
+        ariaGrindTime: 'Grind and shot time history chart',
+      },
       refTableTitle: 'Fine-Tuning Reference Table',
       tableCols: {
         date: 'Date',
@@ -581,10 +603,21 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       downloadGuide: 'İndir / Yazdır',
       uploadGuide: 'Rehber Görseli Ekle',
       removeGuide: 'Rehberi Kaldır',
-      trendTitle: 'Kalibrasyon Grafiği',
       trendGrind: 'Öğütüm',
-      trendTime: 'Süre (sn)',
-      trendHint: '#1 en eski → en yeni · İncelemek için dokun',
+      trendTime: 'Süre',
+      chart: {
+        ratioTitle: '1 · Oran Geçmişi',
+        grindTimeTitle: '2 · Öğütüm & Süre İlişkisi',
+        targetBand: (lo, hi) => `★ Hedef ${lo}–${hi}`,
+        dialingIn: 'Kalibre ediliyor…',
+        grindAxis: 'ÖĞÜTÜM',
+        timeAxis: 'SÜRE',
+        bestRatio: 'En İyi Oran',
+        bestGrind: 'En İyi Öğütüm',
+        bestTime: 'En İyi Süre',
+        ariaRatio: 'Oran geçmişi grafiği',
+        ariaGrindTime: 'Öğütüm ve süre geçmişi grafiği',
+      },
       refTableTitle: 'İnce Ayar Referans Tablosu',
       tableCols: {
         date: 'Tarih',

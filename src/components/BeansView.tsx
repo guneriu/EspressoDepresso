@@ -339,11 +339,11 @@ export function BeansView({
         {/* Trend Mini-Chart */}
         {beanShots.length >= 2 && (
           <TrendMiniChart
+            key={selectedBean.id}
+            bean={selectedBean}
             shots={beanShots}
             sweetSpotId={sweetSpot?.id}
-            grindLabel={t.beans.trendGrind}
-            timeLabel={t.beans.trendTime}
-            hintLabel={t.beans.trendHint}
+            grinderStepSize={equipment.grinder.stepSize}
             t={t}
             lang={lang}
           />
