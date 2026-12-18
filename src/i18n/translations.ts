@@ -159,6 +159,7 @@ export interface Translations {
     deleteConfirm: string;
     equipment: string;
     basketMode: string;
+    doseOut: string;
     coachTip: string;
     showCoach: string;
   };
@@ -394,6 +395,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       deleteConfirm: 'Delete this shot?',
       equipment: 'Setup',
       basketMode: 'Basket & Mode',
+      doseOut: 'Dose→Out',
       coachTip: 'Dial-In Coach',
       showCoach: 'Coach Tip',
     },
@@ -651,6 +653,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       deleteConfirm: 'Bu shot kaydı silinsin mi?',
       equipment: 'Ekipman',
       basketMode: 'Sepet & Mod',
+      doseOut: 'Doz→Çıktı',
       coachTip: 'Kalibrasyon Önerisi',
       showCoach: 'Koç Önerisi',
     },

@@ -63,6 +63,14 @@ export function formatDateTime(iso: string, lang: Language): string {
   }).format(date);
 }
 
+export function hasDefectTag(shot: Shot): boolean {
+  return (
+    shot.tags.includes('astringent') ||
+    shot.tags.includes('choked') ||
+    shot.tags.includes('gushed')
+  );
+}
+
 export function getSweetSpotShot(bean: Bean, beanShots: Shot[]): Shot | null {
   if (beanShots.length === 0) return null;
   if (bean.pinnedShotId) {
@@ -71,14 +79,8 @@ export function getSweetSpotShot(bean: Bean, beanShots: Shot[]): Shot | null {
   }
   // Prefer balanced taste with no defect tags, then highest rating, then most recent
   return [...beanShots].sort((a, b) => {
-    const aCleanBal =
-      a.tasteBalance === 'balanced' && !a.tags.includes('choked') && !a.tags.includes('gushed')
-        ? 1
-        : 0;
-    const bCleanBal =
-      b.tasteBalance === 'balanced' && !b.tags.includes('choked') && !b.tags.includes('gushed')
-        ? 1
-        : 0;
+    const aCleanBal = a.tasteBalance === 'balanced' && !hasDefectTag(a) ? 1 : 0;
+    const bCleanBal = b.tasteBalance === 'balanced' && !hasDefectTag(b) ? 1 : 0;
     if (bCleanBal !== aCleanBal) return bCleanBal - aCleanBal;
     if (b.rating !== a.rating) return b.rating - a.rating;
     return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
@@ -91,6 +93,7 @@ export interface AdaptiveRatioBand {
   maxRatio: number;
   halfWidth: number;
   isProvisional: boolean;
+  evidence: number;
 }
 
 export interface BestMetricStat {
@@ -124,9 +127,16 @@ function weightedMedian(entries: { value: number; weight: number }[]): number {
   return sorted[sorted.length - 1].value;
 }
 
-export function getAdaptiveRatioBand(bean: Bean, beanShots: Shot[]): AdaptiveRatioBand {
+export function getAdaptiveRatioBand(
+  bean: Bean | undefined,
+  beanShots: Shot[],
+): AdaptiveRatioBand {
   const halfWidth = 0.14;
-  const makeBand = (target: number, isProvisional: boolean): AdaptiveRatioBand => {
+  const makeBand = (
+    target: number,
+    isProvisional: boolean,
+    evidence: number,
+  ): AdaptiveRatioBand => {
     const targetRatio = Number(target.toFixed(2));
     return {
       targetRatio,
@@ -134,58 +144,59 @@ export function getAdaptiveRatioBand(bean: Bean, beanShots: Shot[]): AdaptiveRat
       maxRatio: Number((targetRatio + halfWidth).toFixed(2)),
       halfWidth,
       isProvisional,
+      evidence,
     };
   };
 
-  if (bean.pinnedShotId) {
+  if (bean?.pinnedShotId) {
     const pinned = beanShots.find((s) => s.id === bean.pinnedShotId);
     if (pinned && pinned.doseG > 0 && pinned.yieldG > 0) {
-      return makeBand(calcRatioNumber(pinned.doseG, pinned.yieldG), false);
+      return makeBand(calcRatioNumber(pinned.doseG, pinned.yieldG), false, 99);
     }
   }
 
   const cleanBalanced = beanShots.filter(
     (s) =>
+      s.basket !== 'dual-wall' &&
       s.tasteBalance === 'balanced' &&
-      s.rating >= 8 &&
-      !s.tags.includes('choked') &&
-      !s.tags.includes('gushed') &&
+      !hasDefectTag(s) &&
       s.doseG > 0 &&
       s.yieldG > 0,
   );
 
   if (cleanBalanced.length > 0) {
-    const nonMilk = cleanBalanced.filter((s) => !s.tags.includes('with-milk'));
-    const withMilk = cleanBalanced.filter((s) => s.tags.includes('with-milk'));
+    const maxRating = Math.max(...cleanBalanced.map((s) => s.rating));
+    const theta = Math.min(8, Math.max(6, maxRating - 1));
+    const ratedPool = cleanBalanced.filter((s) => s.rating >= theta);
 
-    let eligible = cleanBalanced;
-    if (nonMilk.length >= 2 && withMilk.length >= 1) {
-      const medNonMilk = weightedMedian(
-        nonMilk.map((s) => ({ value: calcRatioNumber(s.doseG, s.yieldG), weight: 1 })),
-      );
-      const medMilk = weightedMedian(
-        withMilk.map((s) => ({ value: calcRatioNumber(s.doseG, s.yieldG), weight: 1 })),
-      );
-      if (Math.abs(medNonMilk - medMilk) >= 0.2) {
-        eligible = nonMilk;
+    if (ratedPool.length > 0) {
+      const nonMilk = ratedPool.filter((s) => !s.tags.includes('with-milk'));
+      const withMilk = ratedPool.filter((s) => s.tags.includes('with-milk'));
+
+      let eligible = ratedPool;
+      if (nonMilk.length >= 2 && withMilk.length >= 1) {
+        const medNonMilk = weightedMedian(
+          nonMilk.map((s) => ({ value: calcRatioNumber(s.doseG, s.yieldG), weight: 1 })),
+        );
+        const medMilk = weightedMedian(
+          withMilk.map((s) => ({ value: calcRatioNumber(s.doseG, s.yieldG), weight: 1 })),
+        );
+        if (Math.abs(medNonMilk - medMilk) >= 0.2) {
+          eligible = nonMilk;
+        }
       }
+
+      const target = weightedMedian(
+        eligible.map((s) => ({
+          value: calcRatioNumber(s.doseG, s.yieldG),
+          weight: Math.max(1, s.rating - theta + 1),
+        })),
+      );
+      return makeBand(target, false, eligible.length);
     }
-
-    const target = weightedMedian(
-      eligible.map((s) => ({
-        value: calcRatioNumber(s.doseG, s.yieldG),
-        weight: Math.max(1, s.rating - 6),
-      })),
-    );
-    return makeBand(target, false);
   }
 
-  const sweet = getSweetSpotShot(bean, beanShots);
-  if (sweet && sweet.tasteBalance === 'balanced' && sweet.doseG > 0 && sweet.yieldG > 0) {
-    return makeBand(calcRatioNumber(sweet.doseG, sweet.yieldG), false);
-  }
-
-  return makeBand(bean.roastLevel === 'light' ? 2.2 : 2.0, true);
+  return makeBand(bean?.roastLevel === 'light' ? 2.2 : 2.0, true, 0);
 }
 
 function pickBestBucket(

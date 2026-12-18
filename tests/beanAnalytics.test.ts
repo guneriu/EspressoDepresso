@@ -6,6 +6,7 @@ import {
   computeTimeAxis,
   getAdaptiveRatioBand,
   getBestMetricsSummary,
+  getSweetSpotShot,
 } from '../src/utils/coffeeMath.ts';
 import type { Bean, Shot } from '../src/types.ts';
 
@@ -116,6 +117,45 @@ describe('getAdaptiveRatioBand', () => {
     const lightBand = getAdaptiveRatioBand(lightBean, sourShots);
     assert.equal(lightBand.isProvisional, true);
     assert.equal(lightBand.targetRatio, 2.2);
+    assert.equal(lightBand.evidence, 0);
+  });
+
+  it('derives evidence-backed band from default 7/10 clean balanced shots while excluding astringent and dual-wall', () => {
+    const bean = makeBean();
+    const shots = [
+      makeShot({ id: 's1', doseG: 18, yieldG: 36, tasteBalance: 'sour', rating: 6 }),
+      makeShot({ id: 's2', doseG: 17.2, yieldG: 37.8, tasteBalance: 'balanced', rating: 7 }),
+      makeShot({ id: 's3', doseG: 17.2, yieldG: 37.8, tasteBalance: 'balanced', rating: 7 }),
+      makeShot({ id: 's4', doseG: 17.2, yieldG: 37.8, tasteBalance: 'balanced', rating: 7 }),
+      makeShot({ id: 's5', doseG: 17.2, yieldG: 46, tasteBalance: 'balanced', basket: 'dual-wall', rating: 7 }),
+      makeShot({ id: 's6', doseG: 17.2, yieldG: 43, tasteBalance: 'balanced', tags: ['astringent'], rating: 7 }),
+    ];
+
+    const band = getAdaptiveRatioBand(bean, shots);
+    assert.equal(band.isProvisional, false);
+    assert.equal(band.evidence, 3);
+    assert.equal(band.targetRatio, 2.2);
+  });
+
+  it('getSweetSpotShot excludes astringent shots in favor of clean balanced pulls at equal rating', () => {
+    const bean = makeBean();
+    const clean = makeShot({
+      id: 'clean-10',
+      timestamp: '2026-12-17T09:00:00.000Z',
+      tasteBalance: 'balanced',
+      tags: [],
+      rating: 7,
+    });
+    const astringentNewer = makeShot({
+      id: 'astringent-11',
+      timestamp: '2026-12-18T09:00:00.000Z',
+      tasteBalance: 'balanced',
+      tags: ['astringent'],
+      rating: 7,
+    });
+
+    const sweet = getSweetSpotShot(bean, [astringentNewer, clean]);
+    assert.equal(sweet?.id, 'clean-10');
   });
 });
 

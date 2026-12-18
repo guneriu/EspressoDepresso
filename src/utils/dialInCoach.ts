@@ -1,5 +1,10 @@
 import type { Bean, EquipmentSetup, Language, Shot } from '../types';
-import { calcRatioNumber } from './coffeeMath.ts';
+import {
+  calcRatioNumber,
+  getAdaptiveRatioBand,
+  hasDefectTag,
+} from './coffeeMath.ts';
+import type { AdaptiveRatioBand } from './coffeeMath.ts';
 
 export interface CoachAdvice {
   headline: string;
@@ -78,20 +83,72 @@ function computeExtendedPi(
   return target > currentPi ? target : null;
 }
 
-function hasDefectTag(s: Shot): boolean {
-  return (
-    s.tags.includes('astringent') ||
-    s.tags.includes('choked') ||
-    s.tags.includes('gushed')
-  );
-}
-
 interface YieldBracketResult {
   kind: 'bisect' | 'step' | 'narrow-bracket' | 'at-limit';
   targetYieldG?: number;
   sourFloorG?: number;
+  sourFloorRatio?: number;
   overCeilingG?: number;
+  overCeilingRatio?: number;
   cleanBalancedG?: number;
+}
+
+function formatSourFloorNote(res: YieldBracketResult, lang: Language): string {
+  if (res.sourFloorG !== undefined) {
+    if (lang === 'tr') {
+      return res.cleanBalancedG !== undefined
+        ? ` (${res.sourFloorG} g ekşi, ${res.cleanBalancedG} g dengeli)`
+        : ` (${res.sourFloorG} g ekşi alt sınırı)`;
+    }
+    return res.cleanBalancedG !== undefined
+      ? ` (${res.sourFloorG} g sour, ${res.cleanBalancedG} g balanced)`
+      : ` (${res.sourFloorG} g sour floor)`;
+  }
+  if (res.sourFloorRatio !== undefined) {
+    const rLbl = `1:${res.sourFloorRatio.toFixed(1)}`;
+    return lang === 'tr' ? ` (${rLbl} ekşi alt sınırı)` : ` (${rLbl} sour floor)`;
+  }
+  return '';
+}
+
+function formatNarrowSourNote(res: YieldBracketResult, lang: Language): string {
+  if (res.sourFloorG !== undefined) {
+    return lang === 'tr'
+      ? ` (${res.sourFloorG} g ekşi kaldığı için)`
+      : ` (since ${res.sourFloorG} g ran sour)`;
+  }
+  if (res.sourFloorRatio !== undefined) {
+    const rLbl = `1:${res.sourFloorRatio.toFixed(1)}`;
+    return lang === 'tr'
+      ? ` (${rLbl} ekşi kaldığı için)`
+      : ` (since ${rLbl} ran sour)`;
+  }
+  return '';
+}
+
+function formatOverCeilingNote(res: YieldBracketResult, lang: Language, narrow: boolean): string {
+  if (res.overCeilingG !== undefined) {
+    if (narrow) {
+      return lang === 'tr'
+        ? ` (${res.overCeilingG} g fazla ekstre olduğu için)`
+        : ` (since ${res.overCeilingG} g over-extracted)`;
+    }
+    return lang === 'tr'
+      ? ` (${res.overCeilingG} g sınırının altında)`
+      : ` (below ${res.overCeilingG} g ceiling)`;
+  }
+  if (res.overCeilingRatio !== undefined) {
+    const rLbl = `1:${res.overCeilingRatio.toFixed(1)}`;
+    if (narrow) {
+      return lang === 'tr'
+        ? ` (${rLbl} fazla ekstre olduğu için)`
+        : ` (since ${rLbl} over-extracted)`;
+    }
+    return lang === 'tr'
+      ? ` (${rLbl} sınırının altında)`
+      : ` (below ${rLbl} ceiling)`;
+  }
+  return '';
 }
 
 function resolveYieldTarget(
@@ -99,6 +156,12 @@ function resolveYieldTarget(
   direction: 'shorten' | 'extend',
   sameGrindComparable: Shot[],
   opts: {
+    bean: Bean | undefined;
+    ratioComparableShots: Shot[];
+    coachBand: AdaptiveRatioBand;
+    coachBandBacked: boolean;
+    globalPriorBand: AdaptiveRatioBand;
+    globalBandBacked: boolean;
     doseRelativeYieldFloor: number;
     isDark: boolean;
     isLight: boolean;
@@ -117,7 +180,28 @@ function resolveYieldTarget(
         return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
       })[0];
 
+  const errOf = (s: Shot) => s.totalTimeS - computeTargetTotalTime(s, opts.bean);
+  const rOf = (s: Shot) => calcRatioNumber(s.doseG, s.yieldG);
+  const rCur = calcRatioNumber(shot.doseG, shot.yieldG) || 2.0;
+  const cleanBalancedRatio = opts.ratioComparableShots.filter(
+    (s) => s.tasteBalance === 'balanced' && !hasDefectTag(s) && s.doseG > 0 && s.yieldG > 0,
+  );
+
+  const applyBackedFloor = (rawYieldG: number): number | null => {
+    const bandFloorG = opts.coachBandBacked ? Math.ceil(shot.doseG * opts.coachBand.minRatio) : 0;
+    const effectiveFloor = Math.max(opts.doseRelativeYieldFloor, bandFloorG);
+    if (opts.coachBandBacked && bandFloorG >= Math.round(shot.yieldG) - 1) {
+      return null;
+    }
+    const clamped = Math.max(effectiveFloor, rawYieldG);
+    if (clamped >= Math.round(shot.yieldG)) {
+      return null;
+    }
+    return clamped;
+  };
+
   if (direction === 'shorten') {
+    // Tier 1: Exact same-grind sour floor
     const sourCandidates = sameGrindComparable.filter((s) => {
       if (s.tasteBalance !== 'sour' || s.yieldG >= shot.yieldG) return false;
       const sTime = new Date(s.timestamp).getTime();
@@ -136,11 +220,59 @@ function resolveYieldTarget(
           cleanBalancedG: cleanBalanced?.yieldG,
         };
       }
-      const targetYieldG = Math.round((highestSour.yieldG + shot.yieldG) / 2);
+      const mid = Math.round((highestSour.yieldG + shot.yieldG) / 2);
+      const targetYieldG = applyBackedFloor(mid);
+      if (targetYieldG === null) {
+        return {
+          kind: 'at-limit',
+          sourFloorG: highestSour.yieldG,
+          cleanBalancedG: cleanBalanced?.yieldG,
+        };
+      }
       return {
         kind: 'bisect',
         targetYieldG,
         sourFloorG: highestSour.yieldG,
+        cleanBalancedG: cleanBalanced?.yieldG,
+      };
+    }
+
+    // Tier 2: Cross-grind ratio-normalized sour floor (within <= 25µm & on-time flow)
+    const sourRatioCandidates = opts.ratioComparableShots.filter((s) => {
+      if (s.tasteBalance !== 'sour' || s.doseG <= 0 || s.yieldG <= 0) return false;
+      const sr = rOf(s);
+      if (sr >= rCur - 0.04) return false;
+      if (Math.abs(errOf(s)) > 3) return false;
+      const sTime = new Date(s.timestamp).getTime();
+      return !cleanBalancedRatio.some(
+        (b) => rOf(b) <= sr + 0.02 && new Date(b.timestamp).getTime() > sTime,
+      );
+    });
+    const highestSourRatioShot = sourRatioCandidates.sort((a, b) => rOf(b) - rOf(a))[0];
+
+    if (highestSourRatioShot) {
+      const sourFloorRatio = rOf(highestSourRatioShot);
+      const projectedSourG = Number((sourFloorRatio * shot.doseG).toFixed(1));
+      if (shot.yieldG - projectedSourG < 2) {
+        return {
+          kind: 'narrow-bracket',
+          sourFloorRatio,
+          cleanBalancedG: cleanBalanced?.yieldG,
+        };
+      }
+      const mid = Math.round((projectedSourG + shot.yieldG) / 2);
+      const targetYieldG = applyBackedFloor(mid);
+      if (targetYieldG === null) {
+        return {
+          kind: 'at-limit',
+          sourFloorRatio,
+          cleanBalancedG: cleanBalanced?.yieldG,
+        };
+      }
+      return {
+        kind: 'bisect',
+        targetYieldG,
+        sourFloorRatio,
         cleanBalancedG: cleanBalanced?.yieldG,
       };
     }
@@ -150,13 +282,14 @@ function resolveYieldTarget(
       mode === 'gentle'
         ? shot.yieldG - Math.max(3, shot.doseG * 0.18)
         : Math.max(shot.doseG * 1.8, shot.yieldG - shot.doseG * 0.3);
-    const targetYieldG = Math.max(opts.doseRelativeYieldFloor, Math.round(raw));
-    if (targetYieldG >= Math.round(shot.yieldG)) {
+    const targetYieldG = applyBackedFloor(Math.round(raw));
+    if (targetYieldG === null) {
       return { kind: 'at-limit', cleanBalancedG: cleanBalanced?.yieldG };
     }
     return { kind: 'step', targetYieldG, cleanBalancedG: cleanBalanced?.yieldG };
   }
 
+  // Tier 1: Exact same-grind over-extracted ceiling
   const overCandidates = sameGrindComparable.filter((s) => {
     if (!(s.tasteBalance === 'bitter' || s.tags.includes('astringent')) || s.yieldG <= shot.yieldG) {
       return false;
@@ -186,7 +319,41 @@ function resolveYieldTarget(
     };
   }
 
-  const ratio = calcRatioNumber(shot.doseG, shot.yieldG) || 2.0;
+  // Tier 2: Cross-grind ratio-normalized over-extracted ceiling
+  const overRatioCandidates = opts.ratioComparableShots.filter((s) => {
+    if (!(s.tasteBalance === 'bitter' || s.tags.includes('astringent')) || s.doseG <= 0 || s.yieldG <= 0) {
+      return false;
+    }
+    const sr = rOf(s);
+    if (sr <= rCur + 0.04) return false;
+    if (Math.abs(errOf(s)) > 3) return false;
+    const sTime = new Date(s.timestamp).getTime();
+    return !cleanBalancedRatio.some(
+      (b) => rOf(b) >= sr - 0.02 && new Date(b.timestamp).getTime() > sTime,
+    );
+  });
+  const lowestOverRatioShot = overRatioCandidates.sort((a, b) => rOf(a) - rOf(b))[0];
+
+  if (lowestOverRatioShot) {
+    const overCeilingRatio = rOf(lowestOverRatioShot);
+    const projectedOverG = Number((overCeilingRatio * shot.doseG).toFixed(1));
+    if (projectedOverG - shot.yieldG < 2) {
+      return {
+        kind: 'narrow-bracket',
+        overCeilingRatio,
+        cleanBalancedG: cleanBalanced?.yieldG,
+      };
+    }
+    const targetYieldG = Math.round((shot.yieldG + projectedOverG) / 2);
+    return {
+      kind: 'bisect',
+      targetYieldG,
+      overCeilingRatio,
+      cleanBalancedG: cleanBalanced?.yieldG,
+    };
+  }
+
+  const ratio = rCur;
   const { maxR, stepR, minR } =
     opts.isDark || opts.hasRobusta
       ? { maxR: 2.3, stepR: 0.15, minR: 2.1 }
@@ -194,10 +361,14 @@ function resolveYieldTarget(
         ? { maxR: 2.7, stepR: 0.3, minR: 2.2 }
         : { maxR: 2.5, stepR: 0.25, minR: 2.15 };
 
-  if (ratio >= maxR - 0.02) {
+  const effectiveMaxR = opts.globalBandBacked
+    ? Math.max(maxR, opts.globalPriorBand.maxRatio)
+    : maxR;
+
+  if (ratio >= effectiveMaxR - 0.02) {
     return { kind: 'at-limit', cleanBalancedG: cleanBalanced?.yieldG };
   }
-  const targetYieldG = Math.round(shot.doseG * clamp(ratio + stepR, minR, maxR));
+  const targetYieldG = Math.round(shot.doseG * clamp(ratio + stepR, minR, effectiveMaxR));
   if (targetYieldG <= Math.round(shot.yieldG)) {
     return { kind: 'at-limit', cleanBalancedG: cleanBalanced?.yieldG };
   }
@@ -272,6 +443,37 @@ export function getDialInAdvice(
   const sameGrindComparable = comparableShots.filter(
     (s) => Math.abs(s.grindSetting - shot.grindSetting) < step * 0.5,
   );
+
+  // Wider grind-local pool for ratio-normalized sweet-spot & sour/over bracketing (<= 25µm)
+  const ratioComparableShots = priorSameBean.filter(
+    (s) =>
+      s.machineId === shot.machineId &&
+      s.grinderId === shot.grinderId &&
+      s.basket === shot.basket &&
+      s.basket !== 'dual-wall' &&
+      Math.abs(s.doseG - shot.doseG) <= 1.0 &&
+      Math.abs(s.preInfusionS - shot.preInfusionS) <= 2 &&
+      (Math.abs(s.grindSetting - shot.grindSetting) / step) * micronsPerStep <= 25 + 1e-6 &&
+      !isSuspectedChannel(s, computeTargetTotalTime(s, bean)),
+  );
+
+  const coachBand = getAdaptiveRatioBand(bean, ratioComparableShots);
+  const globalPriorBand = getAdaptiveRatioBand(bean, priorSameBean);
+  const coachBandBacked = !coachBand.isProvisional && coachBand.evidence >= 2;
+  const globalBandBacked = !globalPriorBand.isProvisional && globalPriorBand.evidence >= 2;
+
+  const yieldBaseOpts = {
+    bean,
+    ratioComparableShots,
+    coachBand,
+    coachBandBacked,
+    globalPriorBand,
+    globalBandBacked,
+    doseRelativeYieldFloor,
+    isDark,
+    isLight,
+    hasRobusta,
+  };
 
   // Step 1: Dual-wall pressurized basket gate
   if (shot.basket === 'dual-wall') {
@@ -451,22 +653,27 @@ export function getDialInAdvice(
 
   // Step 5: Taste-over-Stopwatch — Balanced + 8-10/10 + no defect tags always wins over time warnings
   if (shot.tasteBalance === 'balanced' && shot.rating >= 8 && !hasDefectTag(shot)) {
+    const allowTighter18 = !(coachBandBacked && coachBand.minRatio > 1.85);
     const milkPolishEn =
-      isDark && withMilk && ratio > 2.15 && shot.rating <= 8
+      allowTighter18 && isDark && withMilk && ratio > 2.15 && shot.rating <= 8
         ? ` For extra punch in milk, you could also test a tighter 1:1.8 (${Math.max(doseRelativeYieldFloor, Math.round(shot.doseG * 1.8))} g).`
         : '';
     const milkPolishTr =
-      isDark && withMilk && ratio > 2.15 && shot.rating <= 8
+      allowTighter18 && isDark && withMilk && ratio > 2.15 && shot.rating <= 8
         ? ` Sütlü içecekte daha yoğun gövde için 1:1.8 (${Math.max(doseRelativeYieldFloor, Math.round(shot.doseG * 1.8))} g) de deneyebilirsin.`
         : '';
 
     const turboNoteEn =
       timeError <= -5
-        ? ` (Fast turbo-style pull at ${shot.totalTimeS} s — if you want thicker body, try ${formatGrind(moveGrind(-1), step)} or a shorter 1:1.8 yield.)`
+        ? ` (Fast turbo-style pull at ${shot.totalTimeS} s — if you want thicker body, try ${formatGrind(moveGrind(-1), step)}${
+            allowTighter18 ? ' or a shorter 1:1.8 yield' : ''
+          }.)`
         : '';
     const turboNoteTr =
       timeError <= -5
-        ? ` (${shot.totalTimeS} sn ile hızlı/turbo tarzı akış — daha yoğun gövde istersen ${formatGrind(moveGrind(-1), step)} veya 1:1.8 oranı deneyebilirsin.)`
+        ? ` (${shot.totalTimeS} sn ile hızlı/turbo tarzı akış — daha yoğun gövde istersen ${formatGrind(moveGrind(-1), step)}${
+            allowTighter18 ? ' veya 1:1.8 oranı' : ''
+          } deneyebilirsin.)`
         : '';
 
     return lang === 'tr'
@@ -526,10 +733,7 @@ export function getDialInAdvice(
       const yieldRes =
         ratio > 1.95
           ? resolveYieldTarget(shot, 'shorten', sameGrindComparable, {
-              doseRelativeYieldFloor,
-              isDark,
-              isLight,
-              hasRobusta,
+              ...yieldBaseOpts,
               stepMode: 'standard',
             })
           : null;
@@ -539,9 +743,7 @@ export function getDialInAdvice(
         (yieldRes.kind === 'bisect' || yieldRes.kind === 'step') &&
         yieldRes.targetYieldG !== undefined
           ? ` ve çıktıyı ${yieldRes.targetYieldG} g’a (1:${(yieldRes.targetYieldG / shot.doseG).toFixed(1)}) kısaltın${
-              yieldRes.kind === 'bisect' && yieldRes.sourFloorG !== undefined
-                ? ` (${yieldRes.sourFloorG} g ekşi alt sınırı)`
-                : ''
+              yieldRes.kind === 'bisect' ? formatSourFloorNote(yieldRes, 'tr') : ''
             }`
           : '';
       const yieldClauseEn =
@@ -549,9 +751,7 @@ export function getDialInAdvice(
         (yieldRes.kind === 'bisect' || yieldRes.kind === 'step') &&
         yieldRes.targetYieldG !== undefined
           ? ` and shorten yield to ${yieldRes.targetYieldG} g (1:${(yieldRes.targetYieldG / shot.doseG).toFixed(1)})${
-              yieldRes.kind === 'bisect' && yieldRes.sourFloorG !== undefined
-                ? ` (${yieldRes.sourFloorG} g sour floor)`
-                : ''
+              yieldRes.kind === 'bisect' ? formatSourFloorNote(yieldRes, 'en') : ''
             }`
           : '';
 
@@ -604,11 +804,49 @@ export function getDialInAdvice(
   // Step 7: Balanced with defect tags or <= 7/10 — targeted polish
   if (shot.tasteBalance === 'balanced') {
     if (shot.tags.includes('astringent')) {
+      // Proven sweet-spot guard: repeated clean balanced pulls at this ratio -> micro-channeling, NOT over-long ratio
+      const nearbyCleanCount = ratioComparableShots.filter(
+        (s) =>
+          s.tasteBalance === 'balanced' &&
+          !hasDefectTag(s) &&
+          s.doseG > 0 &&
+          s.yieldG > 0 &&
+          Math.abs(calcRatioNumber(s.doseG, s.yieldG) - ratio) <= 0.08 + 1e-6,
+      ).length;
+
+      if (coachBandBacked && ratio <= coachBand.targetRatio + 0.06 && nearbyCleanCount >= 2) {
+        const ratioText = `1:${ratio.toFixed(1)}`;
+        if (timeError >= 4) {
+          const coarse1 = moveGrind(1);
+          const delta1 = coarse1 - shot.grindSetting;
+          return lang === 'tr'
+            ? {
+                headline: `Dengeli ama burukluk (astringent) var (${shot.totalTimeS} sn)`,
+                suggestion: `${ratioText} oranı bu çekirdekte daha önce dengeli sonuç verdi — çıktıyı kısaltmayın; ${grinderName} ayarını ${formatGrind(coarse1, step)} (${formatDeltaGrind(delta1, step)}) kalınlaştırıp WDT ve düz tamp ile mikro kanallanmayı önleyin.${driftNote}`,
+                severity: 'adjust',
+              }
+            : {
+                headline: `Balanced but astringent finish (${shot.totalTimeS} s)`,
+                suggestion: `${ratioText} has repeatedly tasted balanced on this bean — keep your yield steady; coarsen ${grinderName} to ${formatGrind(coarse1, step)} (${formatDeltaGrind(delta1, step)}) and tighten WDT + level tamping.${driftNote}`,
+                severity: 'adjust',
+              };
+        }
+
+        return lang === 'tr'
+          ? {
+              headline: `Dengeli ama burukluk (astringent) var (${shot.totalTimeS} sn)`,
+              suggestion: `${ratioText} oranı bu çekirdekte daha önce dengeli sonuç verdi — çıktıyı kısaltmayın; mikro kanallanmayı önlemek için WDT ve düz tamp ile puck hazırlığına odaklanın.${driftNote}`,
+              severity: 'adjust',
+            }
+          : {
+              headline: `Balanced but astringent finish (${shot.totalTimeS} s)`,
+              suggestion: `${ratioText} has repeatedly tasted balanced on this bean — keep your yield steady and focus on WDT and level tamping to eliminate micro-channeling.${driftNote}`,
+              severity: 'adjust',
+            };
+      }
+
       const yieldRes = resolveYieldTarget(shot, 'shorten', sameGrindComparable, {
-        doseRelativeYieldFloor,
-        isDark,
-        isLight,
-        hasRobusta,
+        ...yieldBaseOpts,
         stepMode: 'gentle',
       });
       const shorterPi = computeShortenedPi(shot.preInfusionS, 2, 4);
@@ -616,10 +854,8 @@ export function getDialInAdvice(
       const piEn = shorterPi !== null ? ` and drop pre-infusion to ${shorterPi} s` : '';
 
       if (yieldRes.kind === 'narrow-bracket') {
-        const floorNoteTr =
-          yieldRes.sourFloorG !== undefined ? ` (${yieldRes.sourFloorG} g ekşi kaldığı için)` : '';
-        const floorNoteEn =
-          yieldRes.sourFloorG !== undefined ? ` (since ${yieldRes.sourFloorG} g ran sour)` : '';
+        const floorNoteTr = formatNarrowSourNote(yieldRes, 'tr');
+        const floorNoteEn = formatNarrowSourNote(yieldRes, 'en');
         return lang === 'tr'
           ? {
               headline: `Dengeli ama burukluk (astringent) var (${shot.totalTimeS} sn)`,
@@ -634,6 +870,7 @@ export function getDialInAdvice(
       }
 
       if (yieldRes.kind === 'at-limit' || yieldRes.targetYieldG === undefined) {
+        const piAtLimitEn = shorterPi !== null ? `; also drop pre-infusion to ${shorterPi} s` : '';
         return lang === 'tr'
           ? {
               headline: `Dengeli ama burukluk (astringent) var (${shot.totalTimeS} sn)`,
@@ -642,25 +879,15 @@ export function getDialInAdvice(
             }
           : {
               headline: `Balanced but astringent finish (${shot.totalTimeS} s)`,
-              suggestion: `Focus on WDT and level tamping to fix micro-channeling rather than cutting yield further${piEn}.${driftNote}`,
+              suggestion: `Focus on WDT and level tamping to fix micro-channeling rather than cutting yield further${piAtLimitEn}.${driftNote}`,
               severity: 'adjust',
             };
       }
 
       const targetYield = yieldRes.targetYieldG;
       const ratioLabel = `1:${(targetYield / shot.doseG).toFixed(1)}`;
-      const bracketNoteTr =
-        yieldRes.kind === 'bisect' && yieldRes.sourFloorG !== undefined
-          ? yieldRes.cleanBalancedG !== undefined
-            ? ` (${yieldRes.sourFloorG} g ekşi, ${yieldRes.cleanBalancedG} g dengeli)`
-            : ` (${yieldRes.sourFloorG} g ekşi alt sınırı)`
-          : '';
-      const bracketNoteEn =
-        yieldRes.kind === 'bisect' && yieldRes.sourFloorG !== undefined
-          ? yieldRes.cleanBalancedG !== undefined
-            ? ` (${yieldRes.sourFloorG} g sour, ${yieldRes.cleanBalancedG} g balanced)`
-            : ` (${yieldRes.sourFloorG} g sour floor)`
-          : '';
+      const bracketNoteTr = yieldRes.kind === 'bisect' ? formatSourFloorNote(yieldRes, 'tr') : '';
+      const bracketNoteEn = yieldRes.kind === 'bisect' ? formatSourFloorNote(yieldRes, 'en') : '';
 
       return lang === 'tr'
         ? {
@@ -727,21 +954,14 @@ export function getDialInAdvice(
           };
     }
 
-    const yieldRes = resolveYieldTarget(shot, 'extend', sameGrindComparable, {
-      doseRelativeYieldFloor,
-      isDark,
-      isLight,
-      hasRobusta,
-    });
+    const yieldRes = resolveYieldTarget(shot, 'extend', sameGrindComparable, yieldBaseOpts);
     const nextPi = computeExtendedPi(shot.preInfusionS, 2, maxPi);
     const fine1 = moveGrind(-1);
     const delta1 = fine1 - shot.grindSetting;
 
     if (yieldRes.kind === 'narrow-bracket') {
-      const ceilNoteTr =
-        yieldRes.overCeilingG !== undefined ? ` (${yieldRes.overCeilingG} g fazla ekstre olduğu için)` : '';
-      const ceilNoteEn =
-        yieldRes.overCeilingG !== undefined ? ` (since ${yieldRes.overCeilingG} g over-extracted)` : '';
+      const ceilNoteTr = formatOverCeilingNote(yieldRes, 'tr', true);
+      const ceilNoteEn = formatOverCeilingNote(yieldRes, 'en', true);
       return lang === 'tr'
         ? {
             headline: `Süre hedefte (${shot.totalTimeS} sn) ama ekşi`,
@@ -779,14 +999,8 @@ export function getDialInAdvice(
       }
 
       const longerYield = yieldRes.targetYieldG;
-      const bracketNoteTr =
-        yieldRes.kind === 'bisect' && yieldRes.overCeilingG !== undefined
-          ? ` (${yieldRes.overCeilingG} g sınırının altında)`
-          : '';
-      const bracketNoteEn =
-        yieldRes.kind === 'bisect' && yieldRes.overCeilingG !== undefined
-          ? ` (below ${yieldRes.overCeilingG} g ceiling)`
-          : '';
+      const bracketNoteTr = yieldRes.kind === 'bisect' ? formatOverCeilingNote(yieldRes, 'tr', false) : '';
+      const bracketNoteEn = yieldRes.kind === 'bisect' ? formatOverCeilingNote(yieldRes, 'en', false) : '';
 
       return lang === 'tr'
         ? {
@@ -824,14 +1038,8 @@ export function getDialInAdvice(
     }
 
     const longerYield = yieldRes.targetYieldG;
-    const bracketNoteTr =
-      yieldRes.kind === 'bisect' && yieldRes.overCeilingG !== undefined
-        ? ` (${yieldRes.overCeilingG} g sınırının altında)`
-        : '';
-    const bracketNoteEn =
-      yieldRes.kind === 'bisect' && yieldRes.overCeilingG !== undefined
-        ? ` (below ${yieldRes.overCeilingG} g ceiling)`
-        : '';
+    const bracketNoteTr = yieldRes.kind === 'bisect' ? formatOverCeilingNote(yieldRes, 'tr', false) : '';
+    const bracketNoteEn = yieldRes.kind === 'bisect' ? formatOverCeilingNote(yieldRes, 'en', false) : '';
 
     return lang === 'tr'
       ? {
@@ -849,22 +1057,18 @@ export function getDialInAdvice(
   // Step 9: Bitter / Over-extracted
   if ((isDark || hasRobusta) && (withMilk || timeError <= 4) && ratio > 1.85) {
     const yieldRes = resolveYieldTarget(shot, 'shorten', sameGrindComparable, {
-      doseRelativeYieldFloor,
-      isDark,
-      isLight,
-      hasRobusta,
+      ...yieldBaseOpts,
       stepMode: 'standard',
     });
     const shorterPi = computeShortenedPi(shot.preInfusionS, 1, 3);
+    const canCoarsenDark = timeError > -3;
     const coarseHint = timeError > 3 ? moveGrind(1) : null;
 
     if (yieldRes.kind === 'narrow-bracket') {
       const piTr = shorterPi !== null ? ` ve ön demlemeyi ${shorterPi} sn’ye düşürün` : '';
       const piEn = shorterPi !== null ? ` and drop pre-infusion to ${shorterPi} s` : '';
-      const floorNoteTr =
-        yieldRes.sourFloorG !== undefined ? ` (${yieldRes.sourFloorG} g ekşi kaldığı için)` : '';
-      const floorNoteEn =
-        yieldRes.sourFloorG !== undefined ? ` (since ${yieldRes.sourFloorG} g ran sour)` : '';
+      const floorNoteTr = formatNarrowSourNote(yieldRes, 'tr');
+      const floorNoteEn = formatNarrowSourNote(yieldRes, 'en');
 
       return lang === 'tr'
         ? {
@@ -888,17 +1092,23 @@ export function getDialInAdvice(
     }
 
     if (yieldRes.kind === 'at-limit' || yieldRes.targetYieldG === undefined) {
-      const effectiveCoarse = coarseHint ?? (shorterPi === null ? moveGrind(1) : null);
+      const effectiveCoarse = canCoarsenDark
+        ? (coarseHint ?? (shorterPi === null ? moveGrind(1) : null))
+        : null;
       const trAction = effectiveCoarse
         ? `${grinderName} ${formatGrind(effectiveCoarse, step)} (+${formatGrind(step, step)}) kalınlaştırın${
             shorterPi !== null ? ` ve ön demlemeyi ${shorterPi} sn’ye düşürün` : ''
           }`
-        : `Ön demlemeyi ${shorterPi} sn’ye düşürün`;
+        : shorterPi !== null
+          ? `Ön demlemeyi ${shorterPi} sn’ye düşürün ve WDT ile kanallanmayı önleyin`
+          : `Öğütümü kalınlaştırmadan önce WDT ve düz tamp ile kanallanmayı önleyin`;
       const enAction = effectiveCoarse
         ? `Coarsen to ${grinderName} ${formatGrind(effectiveCoarse, step)} (+${formatGrind(step, step)})${
             shorterPi !== null ? ` and drop pre-infusion to ${shorterPi} s` : ''
           }`
-        : `Drop pre-infusion to ${shorterPi} s`;
+        : shorterPi !== null
+          ? `Drop pre-infusion to ${shorterPi} s and tighten WDT to stop channeling`
+          : `Focus on WDT and level tamping to stop channeling rather than coarsening`;
 
       return lang === 'tr'
         ? {
@@ -915,18 +1125,8 @@ export function getDialInAdvice(
 
     const shorterYield = yieldRes.targetYieldG;
     const ratioLabel = `1:${(shorterYield / shot.doseG).toFixed(1)}`;
-    const bracketNoteTr =
-      yieldRes.kind === 'bisect' && yieldRes.sourFloorG !== undefined
-        ? yieldRes.cleanBalancedG !== undefined
-          ? ` (${yieldRes.sourFloorG} g ekşi, ${yieldRes.cleanBalancedG} g dengeli)`
-          : ` (${yieldRes.sourFloorG} g ekşi alt sınırı)`
-        : '';
-    const bracketNoteEn =
-      yieldRes.kind === 'bisect' && yieldRes.sourFloorG !== undefined
-        ? yieldRes.cleanBalancedG !== undefined
-          ? ` (${yieldRes.sourFloorG} g sour, ${yieldRes.cleanBalancedG} g balanced)`
-          : ` (${yieldRes.sourFloorG} g sour floor)`
-        : '';
+    const bracketNoteTr = yieldRes.kind === 'bisect' ? formatSourFloorNote(yieldRes, 'tr') : '';
+    const bracketNoteEn = yieldRes.kind === 'bisect' ? formatSourFloorNote(yieldRes, 'en') : '';
 
     return lang === 'tr'
       ? {
@@ -974,10 +1174,7 @@ export function getDialInAdvice(
   }
 
   const yieldRes = resolveYieldTarget(shot, 'shorten', sameGrindComparable, {
-    doseRelativeYieldFloor,
-    isDark,
-    isLight,
-    hasRobusta,
+    ...yieldBaseOpts,
     stepMode: 'gentle',
   });
   const canCoarsen = timeError > -3;
@@ -985,10 +1182,8 @@ export function getDialInAdvice(
   const delta1 = coarse1 - shot.grindSetting;
 
   if (yieldRes.kind === 'narrow-bracket') {
-    const floorNoteTr =
-      yieldRes.sourFloorG !== undefined ? ` (${yieldRes.sourFloorG} g ekşi kaldığı için)` : '';
-    const floorNoteEn =
-      yieldRes.sourFloorG !== undefined ? ` (since ${yieldRes.sourFloorG} g ran sour)` : '';
+    const floorNoteTr = formatNarrowSourNote(yieldRes, 'tr');
+    const floorNoteEn = formatNarrowSourNote(yieldRes, 'en');
     return lang === 'tr'
       ? {
           headline: `Acı / fazla demlenmiş (${shot.totalTimeS} sn)`,
@@ -1029,14 +1224,8 @@ export function getDialInAdvice(
   }
 
   const trimmedYield = yieldRes.targetYieldG;
-  const bracketNoteTr =
-    yieldRes.kind === 'bisect' && yieldRes.sourFloorG !== undefined
-      ? ` (${yieldRes.sourFloorG} g ekşi alt sınırı)`
-      : '';
-  const bracketNoteEn =
-    yieldRes.kind === 'bisect' && yieldRes.sourFloorG !== undefined
-      ? ` (${yieldRes.sourFloorG} g sour floor)`
-      : '';
+  const bracketNoteTr = yieldRes.kind === 'bisect' ? formatSourFloorNote(yieldRes, 'tr') : '';
+  const bracketNoteEn = yieldRes.kind === 'bisect' ? formatSourFloorNote(yieldRes, 'en') : '';
 
   return lang === 'tr'
     ? {

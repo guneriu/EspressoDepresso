@@ -88,8 +88,8 @@ export function TrendMiniChart({
   const bandTopY = yRatio(band.maxRatio);
   const bandBotY = yRatio(band.minRatio);
   const targetY = yRatio(band.targetRatio);
-  const loBadge = `1:${Math.max(0.5, band.targetRatio - 0.1).toFixed(1)}`;
-  const hiBadge = `1:${(band.targetRatio + 0.1).toFixed(1)}`;
+  const loBadge = `1:${Math.max(0.5, band.minRatio).toFixed(1)}`;
+  const hiBadge = `1:${band.maxRatio.toFixed(1)}`;
 
   const ratioPath = ordered
     .map((s, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i).toFixed(1)} ${yRatio(calcRatioNumber(s.doseG, s.yieldG)).toFixed(1)}`)

@@ -633,4 +633,250 @@ describe('dialInCoach', () => {
       }
     });
   });
+
+  describe('Step 5: Ratio-band alignment, cross-grind sour floor & proven-ratio astringency guard', () => {
+    const buildFlyingRoastersHistory = () => [
+      makeShot({
+        id: 'fr-1',
+        timestamp: '2026-12-12T08:00:00.000Z',
+        beanId: BEAN_BLACKCAP.id,
+        grindSetting: 27.0,
+        doseG: 17.2,
+        yieldG: 37.8,
+        preInfusionS: 5,
+        firstDripS: 8,
+        totalTimeS: 25,
+        tasteBalance: 'sour',
+        rating: 6,
+      }),
+      makeShot({
+        id: 'fr-2',
+        timestamp: '2026-12-12T09:00:00.000Z',
+        beanId: BEAN_BLACKCAP.id,
+        grindSetting: 26.5,
+        doseG: 17.2,
+        yieldG: 46.4,
+        preInfusionS: 5,
+        firstDripS: 9,
+        totalTimeS: 30,
+        tasteBalance: 'balanced',
+        rating: 7,
+      }),
+      makeShot({
+        id: 'fr-3',
+        timestamp: '2026-12-13T08:00:00.000Z',
+        beanId: BEAN_BLACKCAP.id,
+        grindSetting: 26.5,
+        doseG: 17.2,
+        yieldG: 36.1,
+        preInfusionS: 5,
+        firstDripS: 9,
+        totalTimeS: 28,
+        tasteBalance: 'balanced',
+        rating: 7,
+      }),
+      makeShot({
+        id: 'fr-4',
+        timestamp: '2026-12-13T09:00:00.000Z',
+        beanId: BEAN_BLACKCAP.id,
+        grindSetting: 26.5,
+        doseG: 17.2,
+        yieldG: 34.4,
+        preInfusionS: 5,
+        firstDripS: 8,
+        totalTimeS: 25,
+        tasteBalance: 'sour',
+        rating: 6,
+      }),
+      makeShot({
+        id: 'fr-5',
+        timestamp: '2026-12-14T08:00:00.000Z',
+        beanId: BEAN_BLACKCAP.id,
+        grindSetting: 26.5,
+        doseG: 17.2,
+        yieldG: 39.6,
+        preInfusionS: 5,
+        firstDripS: 9,
+        totalTimeS: 27,
+        tasteBalance: 'balanced',
+        rating: 7,
+      }),
+      makeShot({
+        id: 'fr-6',
+        timestamp: '2026-12-14T09:00:00.000Z',
+        beanId: BEAN_BLACKCAP.id,
+        grindSetting: 26.5,
+        doseG: 17.2,
+        yieldG: 34.4,
+        preInfusionS: 5,
+        firstDripS: 8,
+        totalTimeS: 27,
+        tasteBalance: 'sour',
+        rating: 6,
+      }),
+      makeShot({
+        id: 'fr-7',
+        timestamp: '2026-12-15T08:00:00.000Z',
+        beanId: BEAN_BLACKCAP.id,
+        grindSetting: 26.0,
+        doseG: 17.2,
+        yieldG: 39.6,
+        preInfusionS: 5,
+        firstDripS: 9,
+        totalTimeS: 29,
+        tasteBalance: 'balanced',
+        rating: 7,
+      }),
+      makeShot({
+        id: 'fr-8',
+        timestamp: '2026-12-16T08:00:00.000Z',
+        beanId: BEAN_BLACKCAP.id,
+        grindSetting: 26.0,
+        doseG: 17.2,
+        yieldG: 37.8,
+        preInfusionS: 5,
+        firstDripS: 9,
+        totalTimeS: 26,
+        tasteBalance: 'balanced',
+        rating: 7,
+      }),
+      makeShot({
+        id: 'fr-9',
+        timestamp: '2026-12-17T08:00:00.000Z',
+        beanId: BEAN_BLACKCAP.id,
+        grindSetting: 26.0,
+        doseG: 17.2,
+        yieldG: 37.8,
+        preInfusionS: 5,
+        firstDripS: 9,
+        totalTimeS: 27,
+        tasteBalance: 'balanced',
+        rating: 7,
+      }),
+      makeShot({
+        id: 'fr-10',
+        timestamp: '2026-12-17T09:00:00.000Z',
+        beanId: BEAN_BLACKCAP.id,
+        grindSetting: 26.0,
+        doseG: 17.2,
+        yieldG: 37.8,
+        preInfusionS: 5,
+        firstDripS: 9,
+        totalTimeS: 24,
+        tasteBalance: 'balanced',
+        rating: 7,
+      }),
+    ];
+
+    it('Flying Roasters #11 regression: keeps proven 1:2.2 ratio & advises WDT/tamp instead of 34 g (1:2.0)', () => {
+      const history = buildFlyingRoastersHistory();
+      const shot11 = makeShot({
+        id: 'fr-11',
+        timestamp: '2026-12-18T09:11:00.000Z',
+        beanId: BEAN_BLACKCAP.id,
+        grindSetting: 26.0,
+        doseG: 17.2,
+        yieldG: 37.5,
+        preInfusionS: 5,
+        firstDripS: 9,
+        totalTimeS: 24,
+        tasteBalance: 'balanced',
+        tags: ['astringent'],
+        rating: 7,
+      });
+
+      const tr = getDialInAdvice(shot11, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'tr', history);
+      const en = getDialInAdvice(shot11, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'en', history);
+
+      assert.equal(tr.severity, 'adjust');
+      assert.equal(en.severity, 'adjust');
+      assert.doesNotMatch(tr.suggestion, /34 g|1:2\.0|4 sn/);
+      assert.doesNotMatch(en.suggestion, /34 g|1:2\.0|4 s/);
+      assert.match(tr.suggestion, /1:2\.2/);
+      assert.match(tr.suggestion, /WDT/i);
+      assert.match(en.suggestion, /1:2\.2/);
+      assert.match(en.suggestion, /WDT/i);
+    });
+
+    it('astringent above proven sweet spot (1:2.5 on 1:2.2 bean) bisects against cross-grind 1:2.0 sour floor cleanly', () => {
+      const history = buildFlyingRoastersHistory();
+      const longAstringent = makeShot({
+        id: 'fr-12-long',
+        timestamp: '2026-12-18T10:00:00.000Z',
+        beanId: BEAN_BLACKCAP.id,
+        grindSetting: 26.0,
+        doseG: 17.2,
+        yieldG: 43.0, // 1:2.5
+        preInfusionS: 5,
+        firstDripS: 9,
+        totalTimeS: 30,
+        tasteBalance: 'balanced',
+        tags: ['astringent'],
+        rating: 7,
+      });
+
+      const tr = getDialInAdvice(longAstringent, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'tr', history);
+      const en = getDialInAdvice(longAstringent, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'en', history);
+
+      // Midpoint between projected 34.4g (1:2.0) and 43.0g -> 39g (1:2.3), citing 1:2.0 sour floor (never synthetic 34.4 g)
+      assert.match(tr.suggestion, /39 g/);
+      assert.match(tr.suggestion, /1:2\.0 ekşi alt sınırı/);
+      assert.doesNotMatch(tr.suggestion, /34\.4 g/);
+      assert.match(en.suggestion, /39 g/);
+      assert.match(en.suggestion, /1:2\.0 sour floor/);
+      assert.doesNotMatch(en.suggestion, /34\.4 g/);
+    });
+
+    it('Step 9 dark bitter at band floor never advises coarsening when already running fast (timeError <= -3)', () => {
+      const history = buildFlyingRoastersHistory().map((s) => ({ ...s, preInfusionS: 3 }));
+      // targetTotalMid = 3 + 20 * (35.5 / 34.4) ~= 23.6s -> 19s gives timeError = -4.6s (<= -3)
+      const fastBitterAtFloor = makeShot({
+        id: 'fr-fast-bitter',
+        timestamp: '2026-12-18T10:30:00.000Z',
+        beanId: BEAN_BLACKCAP.id,
+        grindSetting: 26.0,
+        doseG: 17.2,
+        yieldG: 35.5, // ~2.06 -> at coachBand.minRatio floor
+        preInfusionS: 3, // already at dark PI floor (3s)
+        firstDripS: 5,
+        totalTimeS: 19,
+        tasteBalance: 'bitter',
+        rating: 5,
+      });
+
+      const tr = getDialInAdvice(fastBitterAtFloor, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'tr', history);
+      const en = getDialInAdvice(fastBitterAtFloor, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'en', history);
+
+      assert.doesNotMatch(tr.suggestion, /26\.5|kalınlaştırın/i);
+      assert.match(tr.suggestion, /WDT/i);
+      assert.doesNotMatch(en.suggestion, /26\.5|Coarsen to/i);
+      assert.match(en.suggestion, /WDT/i);
+    });
+
+    it('Step 5 suppresses hardcoded 1:1.8 milk/turbo hint when bean sweet-spot minRatio > 1.85', () => {
+      const history = buildFlyingRoastersHistory();
+      const fastSweet = makeShot({
+        id: 'fr-sweet',
+        timestamp: '2026-12-18T11:00:00.000Z',
+        beanId: BEAN_BLACKCAP.id,
+        grindSetting: 26.0,
+        doseG: 17.2,
+        yieldG: 37.8, // 1:2.2
+        preInfusionS: 5,
+        firstDripS: 8,
+        totalTimeS: 20, // fast turbo-style balanced pull
+        tasteBalance: 'balanced',
+        tags: ['with-milk'],
+        rating: 8,
+      });
+
+      const tr = getDialInAdvice(fastSweet, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'tr', history);
+      const en = getDialInAdvice(fastSweet, BEAN_BLACKCAP, EQUIPMENT_BAMBINO_DF54, 'en', history);
+
+      assert.equal(tr.severity, 'good');
+      assert.equal(en.severity, 'good');
+      assert.doesNotMatch(tr.suggestion, /1:1\.8/);
+      assert.doesNotMatch(en.suggestion, /1:1\.8/);
+    });
+  });
 });

@@ -191,34 +191,37 @@ export function HistoryView({
                   className="rounded-xl p-2.5 space-y-2 tabular-nums"
                   style={{ backgroundColor: 'var(--surface-2)' }}
                 >
-                  <div className="grid grid-cols-4 gap-1.5 text-center">
-                    <div>
+                  <div className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.45fr)_minmax(0,0.85fr)_minmax(0,0.95fr)] gap-1.5 text-center items-baseline">
+                    <div className="min-w-0">
                       <div className="text-[10px] uppercase font-semibold truncate" style={{ color: 'var(--text-muted)' }}>
                         {grinderModel}
                       </div>
-                      <div className="text-sm font-extrabold" style={{ color: 'var(--accent)' }}>
+                      <div className="text-sm font-extrabold truncate" style={{ color: 'var(--accent)' }}>
                         {shot.grindSetting}
                       </div>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-[10px] uppercase font-semibold truncate" style={{ color: 'var(--text-muted)' }}>
-                        {lang === 'tr' ? 'Doz→Çıktı' : 'Dose→Out'}
+                        {t.history.doseOut}
                       </div>
-                      <div className="text-sm font-extrabold">
-                        {shot.doseG}→{shot.yieldG}g
+                      <div className="text-[13px] sm:text-sm font-extrabold whitespace-nowrap tracking-tight">
+                        {shot.doseG}→{shot.yieldG}
+                        <span className="text-[10px] font-medium ml-0.5" style={{ color: 'var(--text-muted)' }}>
+                          g
+                        </span>
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] uppercase font-semibold" style={{ color: 'var(--text-muted)' }}>
+                    <div className="min-w-0">
+                      <div className="text-[10px] uppercase font-semibold truncate" style={{ color: 'var(--text-muted)' }}>
                         {t.logger.fields.ratio}
                       </div>
-                      <div className="text-sm font-extrabold">{calcRatio(shot.doseG, shot.yieldG)}</div>
+                      <div className="text-sm font-extrabold whitespace-nowrap">{calcRatio(shot.doseG, shot.yieldG)}</div>
                     </div>
-                    <div>
-                      <div className="text-[10px] uppercase font-semibold" style={{ color: 'var(--text-muted)' }}>
+                    <div className="min-w-0">
+                      <div className="text-[10px] uppercase font-semibold truncate" style={{ color: 'var(--text-muted)' }}>
                         {t.logger.fields.flow}
                       </div>
-                      <div className="text-sm font-extrabold">
+                      <div className="text-sm font-extrabold whitespace-nowrap">
                         {calcFlowRate(shot.yieldG, shot.totalTimeS)}
                         <span className="text-[10px] font-medium ml-0.5" style={{ color: 'var(--text-muted)' }}>
                           g/s
@@ -231,8 +234,8 @@ export function HistoryView({
 
                   {/* Row 2: Pre-Infusion, First Drip, Total Time, Basket/Mode */}
                   <div className="grid grid-cols-4 gap-1.5 text-center">
-                    <div>
-                      <div className="text-[10px] uppercase font-semibold" style={{ color: 'var(--text-muted)' }}>
+                    <div className="min-w-0">
+                      <div className="text-[10px] uppercase font-semibold truncate" style={{ color: 'var(--text-muted)' }}>
                         {t.logger.fields.preInfusion}
                       </div>
                       <div className="text-xs font-bold inline-flex items-center justify-center gap-0.5">
@@ -240,8 +243,8 @@ export function HistoryView({
                         {shot.preInfusionS}s
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] uppercase font-semibold" style={{ color: 'var(--text-muted)' }}>
+                    <div className="min-w-0">
+                      <div className="text-[10px] uppercase font-semibold truncate" style={{ color: 'var(--text-muted)' }}>
                         {t.logger.fields.firstDrip}
                       </div>
                       <div className="text-xs font-bold inline-flex items-center justify-center gap-0.5" style={{ color: 'var(--info)' }}>
@@ -249,13 +252,13 @@ export function HistoryView({
                         {shot.firstDripS}s
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] uppercase font-semibold" style={{ color: 'var(--text-muted)' }}>
+                    <div className="min-w-0">
+                      <div className="text-[10px] uppercase font-semibold truncate" style={{ color: 'var(--text-muted)' }}>
                         {t.logger.fields.totalTime}
                       </div>
                       <div className="text-xs font-extrabold">{shot.totalTimeS}s</div>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-[10px] uppercase font-semibold truncate" style={{ color: 'var(--text-muted)' }}>
                         {t.history.basketMode}
                       </div>
