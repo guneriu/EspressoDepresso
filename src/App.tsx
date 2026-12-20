@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Coffee, History, PlusCircle, Settings, Wrench, Zap } from 'lucide-react';
+import { Coffee, HelpCircle, History, PlusCircle, Settings, Wrench, Zap } from 'lucide-react';
 import { computeCaffeineSnapshot } from './utils/caffeineMath';
 import { DEFAULT_GRINDER, DEFAULT_MACHINE } from './data/equipmentCatalog';
 import { createSeedData } from './data/seedData';
@@ -24,6 +24,7 @@ import type {
   ThemeMode,
 } from './types';
 import { BeansView } from './components/BeansView';
+import { CoachGuideModal } from './components/CoachGuideModal';
 import { GearView } from './components/GearView';
 import { HistoryView } from './components/HistoryView';
 import { OnboardingView } from './components/OnboardingView';
@@ -82,6 +83,7 @@ export function App() {
   const [selectedBeanId, setSelectedBeanId] = useState<string | null>(null);
   const [repeatSourceShot, setRepeatSourceShot] = useState<Shot | null>(null);
   const [addBeanSignal, setAddBeanSignal] = useState(0);
+  const [coachGuideOpen, setCoachGuideOpen] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   const t = TRANSLATIONS[lang];
@@ -361,14 +363,30 @@ export function App() {
             onClick={() => setLang(lang === 'en' ? 'tr' : 'en')}
             title={t.settings.language}
             aria-label="Toggle language EN/TR"
-            className="px-3 min-h-9 rounded-xl text-xs font-extrabold uppercase border cursor-pointer shrink-0 active:scale-95 transition-transform"
+            className="px-2.5 min-h-9 rounded-xl text-xs font-extrabold uppercase border cursor-pointer shrink-0 active:scale-95 transition-transform"
             style={{
               backgroundColor: 'var(--surface)',
               borderColor: 'var(--border)',
               color: 'var(--text)',
             }}
           >
-            {lang === 'en' ? 'EN / TR' : 'TR / EN'}
+            {lang === 'en' ? 'EN/TR' : 'TR/EN'}
+          </button>
+
+          {/* Compact Coach Guide Button */}
+          <button
+            type="button"
+            onClick={() => setCoachGuideOpen(true)}
+            title={t.coachGuide.title}
+            aria-label={t.coachGuide.title}
+            className="w-9 h-9 rounded-xl border inline-flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+              color: 'var(--text-muted)',
+            }}
+          >
+            <HelpCircle className="w-4 h-4" />
           </button>
         </div>
       </header>
@@ -385,6 +403,7 @@ export function App() {
             onSaveShot={handleSaveShot}
             onOpenBeanDashboard={handleOpenBeanDashboard}
             onQuickAddBean={handleQuickAddBean}
+            onOpenCoachGuide={() => setCoachGuideOpen(true)}
             t={t}
             lang={lang}
           />
@@ -472,6 +491,12 @@ export function App() {
           })}
         </div>
       </nav>
+
+      <CoachGuideModal
+        open={coachGuideOpen}
+        onClose={() => setCoachGuideOpen(false)}
+        t={t}
+      />
     </div>
   );
 }

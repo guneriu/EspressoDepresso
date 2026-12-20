@@ -82,12 +82,41 @@ export interface Translations {
       rating: string;
       notes: string;
       notesPlaceholder: string;
+      forFriend: string;
+      forFriendHint: string;
     };
     saveShot: string;
     shotSaved: string;
     coachTitle: string;
     pullAnother: string;
     viewBeanTable: string;
+    milkHint: string;
+    openCoachGuide: string;
+  };
+  coachGuide: {
+    title: string;
+    subtitle: string;
+    roastCapsTitle: string;
+    roastTableAria: string;
+    roastCols: {
+      roast: string;
+      sweetSpot: string;
+      maxCap: string;
+    };
+    maxPrefix: string;
+    decafBadge: string;
+    decafNote: string;
+    milkBadge: string;
+    milkNote: string;
+    milkLoggingTitle: string;
+    milkLoggingBody: string;
+    tagsTitle: string;
+    withMilkHighlightBadge: string;
+    tagEffects: Record<TasteTag, string>;
+    disambigTitle: string;
+    disambigBody: string;
+    singleVarTitle: string;
+    singleVarBody: string;
   };
   beans: {
     title: string;
@@ -162,6 +191,7 @@ export interface Translations {
     doseOut: string;
     coachTip: string;
     showCoach: string;
+    forFriend: string;
   };
   gear: {
     title: string;
@@ -318,12 +348,58 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         rating: 'Rating',
         notes: 'Quick Note',
         notesPlaceholder: 'Crema, channeling, milk pairing…',
+        forFriend: 'For a friend',
+        forFriendHint: 'Excluded from caffeine meter',
       },
       saveShot: 'Save Shot',
       shotSaved: 'Shot logged!',
       coachTitle: 'Next-Shot Dial-In Coach',
       pullAnother: 'Log Another',
       viewBeanTable: 'Bean Table',
+      milkHint:
+        'Milk mode: Coach caps ratio ≤ 1:2.10 and separates milk stats. Judge taste in the finished milk drink — if an intentional short pull (e.g. 1:1.2–1:2.0) tastes rich & sweet in milk, log Balanced + With Milk (not Sour).',
+      openCoachGuide: 'Coach Guide',
+    },
+    coachGuide: {
+      title: 'Dial-In Coach Guide',
+      subtitle: 'How roast caps, modifiers, and tasting tags shape your next-shot advice.',
+      roastCapsTitle: 'Roast Ratio Caps',
+      roastTableAria: 'Roast level target ratio sweet spots and maximum caps',
+      roastCols: {
+        roast: 'Roast',
+        sweetSpot: 'Sweet Spot',
+        maxCap: 'Max Cap',
+      },
+      maxPrefix: 'max',
+      decafBadge: 'Decaf (-0.15)',
+      decafNote: 'Lowers sweet-spot ceiling and max cap by 0.15 to prevent astringency.',
+      milkBadge: 'With Milk (≤ 1:2.10)',
+      milkNote: 'Soft-caps ratio around 1:2.10 and separates milk pulls from straight espresso stats.',
+      milkLoggingTitle: 'How to Log Milk Shots',
+      milkLoggingBody:
+        'Always score Taste Balance based on the finished milk cup, not straight espresso intensity. If you intentionally pull tighter (e.g. 1:1.2–1:2.0) for heavier body and it tastes sweet and punchy in milk, log Balanced + With Milk so Coach locks it in as your milk sweet spot. Only log Sour or Bitter if the flaw still cuts through the milk.',
+      tagsTitle: 'Tag Effects',
+      withMilkHighlightBadge: '≤ 1:2.10',
+      tagEffects: {
+        'with-milk':
+          'Applies a ≤ 1:2.10 soft ratio cap for stronger milk balance and keeps milk pulls in a separate ratio band from espresso sweet-spot stats.',
+        astringent:
+          'Flags dry over-extraction or channeling. Stops Coach from extending yield (even if sour) and records a personal ratio ceiling.',
+        choked:
+          'Flags stalled flow. Immediately nudges grind coarser and excludes the shot from clean sweet-spot anchors.',
+        gushed:
+          'Flags runaway flow. Immediately nudges grind finer and excludes the shot from clean sweet-spot anchors.',
+        thin:
+          'Notes watery body. Paired with a slow sour pull it flags possible choked channeling; on balanced shots rated ≤ 7, Coach nudges 1 step finer or trims yield by 2–3 g for richer body.',
+        syrupy:
+          'Notes rich, velvety body. Logged for reference only and never blocks a balanced pull from being a sweet-spot anchor.',
+      },
+      disambigTitle: 'Sour vs. Astringent Quick Check',
+      disambigBody:
+        'Sour feels bright and lemony on the sides of your tongue (try extracting slightly more). Astringent feels dry, chalky, or tea-like across the top of your tongue (stop extending—pull back yield or improve puck prep).',
+      singleVarTitle: 'Single Variable Rule',
+      singleVarBody:
+        'Change one lever per shot — grind OR yield OR puck prep — so you always know what fixed the cup.',
     },
     beans: {
       title: 'Bean Library',
@@ -398,6 +474,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       doseOut: 'Dose→Out',
       coachTip: 'Dial-In Coach',
       showCoach: 'Coach Tip',
+      forFriend: 'Friend',
     },
     gear: {
       title: 'My Setup',
@@ -576,12 +653,58 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         rating: 'Puan',
         notes: 'Kısa Not',
         notesPlaceholder: 'Krema, kanallanma, süt uyumu…',
+        forFriend: 'Misafir için',
+        forFriendHint: 'Kafein sayacına eklenmez',
       },
       saveShot: 'Shot Kaydet',
       shotSaved: 'Shot kaydedildi!',
       coachTitle: 'Sonraki Shot Önerisi',
       pullAnother: 'Yeni Shot',
       viewBeanTable: 'Çekirdek Tablosu',
+      milkHint:
+        'Sütlü mod: Coach oranı ≤ 1:2.10 ile sınırlar ve sütlü istatistikleri ayırır. Tadı sütlü fincana göre puanlayın — daha yoğun gövde için bilerek kısa (ör. 1:1.2–1:2.0) çektiğiniz shot sütte tatlıysa Ekşi değil Dengeli + Sütlü seçin.',
+      openCoachGuide: 'Coach Rehberi',
+    },
+    coachGuide: {
+      title: 'Dial-In Coach Rehberi',
+      subtitle: 'Kavrum sınırları, modlar ve tadım etiketleri sonraki shot önerisini nasıl şekillendirir?',
+      roastCapsTitle: 'Kavrum Oran Sınırları',
+      roastTableAria: 'Kavrum derecesine göre ideal oran aralıkları ve maksimum sınırlar',
+      roastCols: {
+        roast: 'Kavrum',
+        sweetSpot: 'Tatlı Nokta',
+        maxCap: 'Maks. Sınır',
+      },
+      maxPrefix: 'maks.',
+      decafBadge: 'Decaf (-0.15)',
+      decafNote: 'Burukluğu önlemek için ideal üst sınırı ve maksimum oranı 0.15 düşürür.',
+      milkBadge: 'Sütlü (≤ 1:2.10)',
+      milkNote: 'Oranı ~1:2.10 ile sınırlar ve sütlü shotları sade espresso istatistiklerinden ayırır.',
+      milkLoggingTitle: 'Sütlü Shot Nasıl Kaydedilir?',
+      milkLoggingBody:
+        'Tat Dengesini sade espressonun sertliğine göre değil, sütlü fincandaki son tada göre seçin. Daha yoğun gövde için bilerek kısa (ör. 1:1.2–1:2.0) çekip sütte tatlı ve dolgun bulduysanız Dengeli + Sütlü işaretleyin; böylece Coach bunu sütlü tatlı noktanız olarak korur. Sadece sütün içinden bile keskin ekşilik veya acılık geliyorsa Ekşi / Acı seçin.',
+      tagsTitle: 'Etiket Etkileri',
+      withMilkHighlightBadge: '≤ 1:2.10',
+      tagEffects: {
+        'with-milk':
+          'Sütte dengeli ve baskın tat için ≤ 1:2.10 esnek oran sınırı uygular; sütlü shotları sade espresso tatlı noktasından ayrı bantta tutar.',
+        astringent:
+          'Kuru fazla ekstraksiyon veya kanallanmayı işaretler. Ekşi olsa bile çıktıyı uzatmayı durdurur ve kişisel oran tavanı kaydeder.',
+        choked:
+          'Tıkanan akışı bildirir. Öğütümü hemen kalınlaştırmaya yönlendirir ve shotı temiz tatlı nokta referanslarından hariç tutar.',
+        gushed:
+          'Kontrolsüz hızlı akışı bildirir. Öğütümü hemen inceltmeye yönlendirir ve shotı temiz tatlı nokta referanslarından hariç tutar.',
+        thin:
+          'İnce gövdeyi not eder. Yavaş ve ekşi shotlarda olası kanallanmaya işaret eder; puanı ≤ 7 olan dengeli shotlarda daha yoğun gövde için 1 adım inceltme veya çıktıyı 2–3 g kısaltma önerir.',
+        syrupy:
+          'Yoğun, kadifemsi gövdeyi not eder. Sadece referans amaçlıdır; dengeli bir shotın tatlı nokta olmasını engellemez.',
+      },
+      disambigTitle: 'Ekşi vs. Buruk Hızlı Kontrol',
+      disambigBody:
+        'Ekşilik dilin yanlarında parlak, limonumsu hissedilir (ekstraksiyonu biraz artırmayı deneyin). Burukluk dilin üstünde kuru, çay gibi bir his bırakır (çıktıyı uzatmayı bırakın—çıktıyı düşürün veya puck hazırlığını iyileştirin).',
+      singleVarTitle: 'Tek Değişken Kuralı',
+      singleVarBody:
+        'Her shotta yalnızca bir değişkeni değiştirin — öğütüm VEYA çıktı VEYA puck hazırlığı — böylece fincanı neyin düzelttiğini net görürsünüz.',
     },
     beans: {
       title: 'Çekirdek Kütüphanesi',
@@ -656,6 +779,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       doseOut: 'Doz→Çıktı',
       coachTip: 'Kalibrasyon Önerisi',
       showCoach: 'Koç Önerisi',
+      forFriend: 'Misafir',
     },
     gear: {
       title: 'Ekipmanım',

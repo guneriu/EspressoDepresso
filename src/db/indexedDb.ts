@@ -241,6 +241,7 @@ export function buildShotsCsv(shots: Shot[], beans: Bean[]): string {
     'TasteBalance',
     'Tags',
     'Rating',
+    'ForFriend',
     'Notes',
   ];
 
@@ -273,6 +274,7 @@ export function buildShotsCsv(shots: Shot[], beans: Bean[]): string {
       shot.tasteBalance,
       shot.tags.join('; '),
       shot.rating,
+      shot.forFriend ? 'Yes' : 'No',
       shot.notes,
     ]
       .map(escapeCsv)

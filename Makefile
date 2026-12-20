@@ -1,4 +1,4 @@
-.PHONY: help install dev build preview typecheck check clean lan
+.PHONY: help install dev build preview typecheck test check clean lan
 
 PORT ?= 5173
 PREVIEW_PORT ?= 4173
@@ -22,7 +22,10 @@ preview: build ## Build and serve production PWA preview on LAN (--host)
 typecheck: ## Run TypeScript type check only
 	npx tsc -b --noEmit
 
-check: typecheck build ## Run full type-check and production build verification
+test: ## Run unit and invariant tests
+	node --test tests/*.test.ts
+
+check: typecheck test build ## Run full type-check, tests, and production build verification
 
 lan: ## Print local Wi-Fi IP URLs for Android Chrome testing
 	@IP=$$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || echo "localhost"); \

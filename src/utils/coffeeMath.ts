@@ -1,4 +1,200 @@
-import type { Bean, Language, Shot } from '../types';
+import type { Bean, Language, RoastLevel, Shot } from '../types';
+
+export const EPS = 1e-6;
+
+export function round1(n: number): number {
+  return Math.round((n + Math.sign(n) * EPS) * 10) / 10 || 0;
+}
+
+export function round2(n: number): number {
+  return Math.round((n + Math.sign(n) * EPS) * 100) / 100 || 0;
+}
+
+export function floorWithEps(n: number): number {
+  return Math.floor(n + EPS);
+}
+
+export function hasRobustaBlend(blendNote: string | undefined): boolean {
+  if (!blendNote) return false;
+  return /\brobusta\b/i.test(blendNote) && !/\b0\s*%?\s*robusta\b/i.test(blendNote);
+}
+
+export interface RoastRatioProfile {
+  safeMin: number;
+  safeMax: number;
+  maxSafeRatio: number;
+  riskRatio: number;
+  defaultStepR: number;
+  minExtendRatio: number;
+  unmilkedMaxSafeRatio: number;
+}
+
+export const ROAST_RATIO_PROFILES: Record<RoastLevel, RoastRatioProfile> = {
+  dark: {
+    safeMin: 1.8,
+    safeMax: 2.1,
+    maxSafeRatio: 2.15,
+    riskRatio: 2.15,
+    defaultStepR: 0.15,
+    minExtendRatio: 1.95,
+    unmilkedMaxSafeRatio: 2.15,
+  },
+  'medium-dark': {
+    safeMin: 2.0,
+    safeMax: 2.35,
+    maxSafeRatio: 2.35,
+    riskRatio: 2.4,
+    defaultStepR: 0.18,
+    minExtendRatio: 2.05,
+    unmilkedMaxSafeRatio: 2.35,
+  },
+  medium: {
+    safeMin: 2.1,
+    safeMax: 2.45,
+    maxSafeRatio: 2.5,
+    riskRatio: 2.55,
+    defaultStepR: 0.22,
+    minExtendRatio: 2.1,
+    unmilkedMaxSafeRatio: 2.5,
+  },
+  omni: {
+    safeMin: 2.2,
+    safeMax: 2.55,
+    maxSafeRatio: 2.6,
+    riskRatio: 2.65,
+    defaultStepR: 0.22,
+    minExtendRatio: 2.15,
+    unmilkedMaxSafeRatio: 2.6,
+  },
+  light: {
+    safeMin: 2.4,
+    safeMax: 3.0,
+    maxSafeRatio: 3.0,
+    riskRatio: 3.1,
+    defaultStepR: 0.28,
+    minExtendRatio: 2.2,
+    unmilkedMaxSafeRatio: 3.0,
+  },
+};
+
+export function assertRoastProfileInvariants(p: RoastRatioProfile): RoastRatioProfile {
+  if (!(p.safeMin < p.safeMax - EPS)) {
+    throw new Error(
+      `Invalid RoastRatioProfile: safeMin (${p.safeMin}) must be < safeMax (${p.safeMax})`,
+    );
+  }
+  if (!(p.safeMax <= p.maxSafeRatio + EPS)) {
+    throw new Error(
+      `Invalid RoastRatioProfile: safeMax (${p.safeMax}) must be <= maxSafeRatio (${p.maxSafeRatio})`,
+    );
+  }
+  if (!(p.maxSafeRatio <= p.riskRatio + EPS)) {
+    throw new Error(
+      `Invalid RoastRatioProfile: maxSafeRatio (${p.maxSafeRatio}) must be <= riskRatio (${p.riskRatio})`,
+    );
+  }
+  if (!(p.maxSafeRatio >= 1.95 - EPS)) {
+    throw new Error(
+      `Invalid RoastRatioProfile: maxSafeRatio (${p.maxSafeRatio}) must be >= 1.95`,
+    );
+  }
+  if (!(p.minExtendRatio <= p.maxSafeRatio + EPS)) {
+    throw new Error(
+      `Invalid RoastRatioProfile: minExtendRatio (${p.minExtendRatio}) must be <= maxSafeRatio (${p.maxSafeRatio})`,
+    );
+  }
+  return p;
+}
+
+export function getRoastRatioProfile(
+  bean: Bean | undefined,
+  opts?: { withMilk?: boolean },
+): RoastRatioProfile {
+  const roast: RoastLevel = bean?.roastLevel ?? 'medium';
+  const base = ROAST_RATIO_PROFILES[roast];
+
+  let safeMin = base.safeMin;
+  let safeMax = base.safeMax;
+  let maxSafeRatio = base.maxSafeRatio;
+  let riskRatio = base.riskRatio;
+  const defaultStepR = base.defaultStepR;
+  let minExtendRatio = base.minExtendRatio;
+
+  // 1. Robusta modifier on medium / omni / light ONLY
+  if (
+    hasRobustaBlend(bean?.blendNote) &&
+    (roast === 'medium' || roast === 'omni' || roast === 'light')
+  ) {
+    maxSafeRatio -= 0.15;
+    safeMax -= 0.15;
+    riskRatio -= 0.15;
+  }
+
+  // 2. Decaf modifier
+  if (bean?.isDecaf) {
+    maxSafeRatio -= 0.15;
+    safeMax -= 0.15;
+    riskRatio -= 0.15;
+  }
+
+  // 3. Floor & clamp
+  maxSafeRatio = Math.max(1.95, round2(maxSafeRatio));
+  safeMax = Math.min(round2(safeMax), maxSafeRatio);
+  riskRatio = Math.max(maxSafeRatio, round2(riskRatio));
+  const unmilkedMaxSafeRatio = maxSafeRatio;
+
+  // 4. Milk modifier
+  if (opts?.withMilk) {
+    maxSafeRatio = Math.min(maxSafeRatio, 2.1);
+    safeMax = Math.min(safeMax, maxSafeRatio);
+  }
+
+  // 5. Interval safety clamp
+  safeMin = Math.min(safeMin, round2(safeMax - 0.25));
+  minExtendRatio = Math.min(minExtendRatio, maxSafeRatio);
+
+  // 6. Assert invariants
+  return assertRoastProfileInvariants({
+    safeMin,
+    safeMax,
+    maxSafeRatio,
+    riskRatio,
+    defaultStepR,
+    minExtendRatio,
+    unmilkedMaxSafeRatio,
+  });
+}
+
+export function getShotRoastAgeDays(
+  bean: Bean | undefined,
+  shotTimestampIso: string,
+): number | null {
+  if (!bean || bean.dateType !== 'roast' || !bean.roastOrMhdDate) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(bean.roastOrMhdDate.trim());
+  if (!match) return null;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  const roastUtc = Date.UTC(y, m - 1, d);
+  const roastCheck = new Date(roastUtc);
+  if (
+    roastCheck.getUTCFullYear() !== y ||
+    roastCheck.getUTCMonth() !== m - 1 ||
+    roastCheck.getUTCDate() !== d
+  ) {
+    return null;
+  }
+  const shotDate = new Date(shotTimestampIso);
+  if (Number.isNaN(shotDate.getTime())) return null;
+  const shotUtc = Date.UTC(
+    shotDate.getUTCFullYear(),
+    shotDate.getUTCMonth(),
+    shotDate.getUTCDate(),
+  );
+  const diffDays = Math.floor((shotUtc - roastUtc) / 86_400_000);
+  if (Number.isNaN(diffDays) || diffDays < 0) return null;
+  return diffDays;
+}
 
 export function calcRatio(doseG: number, yieldG: number, decimals = 1): string {
   if (!doseG || doseG <= 0) return decimals === 2 ? '1:0.00' : '1:0.0';

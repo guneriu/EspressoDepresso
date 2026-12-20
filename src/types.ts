@@ -78,6 +78,7 @@ export interface Shot {
   tags: TasteTag[];
   rating: number; // 1-10
   notes: string;
+  forFriend?: boolean;
 }
 
 export interface BackupPayload {

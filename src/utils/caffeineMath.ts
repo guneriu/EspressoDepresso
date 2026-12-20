@@ -73,9 +73,10 @@ export function computeCaffeineSnapshot(
   startOfToday.setHours(0, 0, 0, 0);
   const startOfTodayMs = startOfToday.getTime();
 
-  // Only shots in the last 24 hours can meaningfully contribute active caffeine
+  // Only personal shots (exclude shots pulled for a friend) in the last 24 hours contribute active caffeine
   const cutoffMs = nowMs - 24 * 60 * 60 * 1000;
   const recentWeighted = shots
+    .filter((s) => !s.forFriend)
     .map((s) => ({
       shot: s,
       timeMs: new Date(s.timestamp).getTime(),
@@ -185,6 +186,7 @@ export function compute16WeekHeatmap(
   };
 
   for (const s of shots) {
+    if (s.forFriend) continue;
     const d = new Date(s.timestamp);
     if (Number.isNaN(d.getTime())) continue;
     const key = toKey(d);

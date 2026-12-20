@@ -1,14 +1,25 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  EPS,
   computeGrindAxis,
   computeRatioAxis,
   computeTimeAxis,
+  floorWithEps,
   getAdaptiveRatioBand,
   getBestMetricsSummary,
+  getRoastRatioProfile,
+  getShotRoastAgeDays,
   getSweetSpotShot,
+  hasRobustaBlend,
+  round1,
+  round2,
 } from '../src/utils/coffeeMath.ts';
-import type { Bean, Shot } from '../src/types.ts';
+import {
+  compute16WeekHeatmap,
+  computeCaffeineSnapshot,
+} from '../src/utils/caffeineMath.ts';
+import type { Bean, RoastLevel, Shot } from '../src/types.ts';
 
 function makeBean(overrides: Partial<Bean> = {}): Bean {
   return {
@@ -228,5 +239,197 @@ describe('axis scale helpers', () => {
     const choked = computeTimeAxis([24, 52]);
     assert.ok(choked.max >= 55);
     assert.ok(choked.ticks[2] >= 50);
+  });
+});
+
+describe('getRoastRatioProfile & precision helpers', () => {
+  it('handles precision helpers cleanly against IEEE-754 drift', () => {
+    assert.equal(EPS, 1e-6);
+    assert.equal(round1(17.2 - 16.9), 0.3);
+    assert.equal(round2(2.3500000000000005), 2.35);
+    assert.equal(floorWithEps(18 * 2.5), 45);
+    assert.equal(floorWithEps(17 * 2.2), 37);
+    assert.equal(floorWithEps(16.9 * 2.35), 39);
+    assert.equal(floorWithEps(19 * 2.1), 39);
+    // 1.15 * 20 = 22.999999999999996 in IEEE-754 -> floorWithEps gives 23
+    assert.equal(floorWithEps(1.15 * 20), 23);
+  });
+
+  it('detects Robusta blends while ignoring "0% Robusta"', () => {
+    assert.equal(hasRobustaBlend('80% Arabica / 20% Robusta'), true);
+    assert.equal(hasRobustaBlend('100% robusta'), true);
+    assert.equal(hasRobustaBlend('0% Robusta'), false);
+    assert.equal(hasRobustaBlend('0 % robusta / 100% Arabica'), false);
+    assert.equal(hasRobustaBlend('100% Arabica'), false);
+    assert.equal(hasRobustaBlend(undefined), false);
+  });
+
+  it('returns exact baseline profiles for all 5 roast levels', () => {
+    const expected: Record<
+      RoastLevel,
+      {
+        safeMin: number;
+        safeMax: number;
+        maxSafeRatio: number;
+        riskRatio: number;
+        defaultStepR: number;
+        minExtendRatio: number;
+      }
+    > = {
+      dark: { safeMin: 1.8, safeMax: 2.1, maxSafeRatio: 2.15, riskRatio: 2.15, defaultStepR: 0.15, minExtendRatio: 1.95 },
+      'medium-dark': { safeMin: 2.0, safeMax: 2.35, maxSafeRatio: 2.35, riskRatio: 2.4, defaultStepR: 0.18, minExtendRatio: 2.05 },
+      medium: { safeMin: 2.1, safeMax: 2.45, maxSafeRatio: 2.5, riskRatio: 2.55, defaultStepR: 0.22, minExtendRatio: 2.1 },
+      omni: { safeMin: 2.2, safeMax: 2.55, maxSafeRatio: 2.6, riskRatio: 2.65, defaultStepR: 0.22, minExtendRatio: 2.15 },
+      light: { safeMin: 2.4, safeMax: 3.0, maxSafeRatio: 3.0, riskRatio: 3.1, defaultStepR: 0.28, minExtendRatio: 2.2 },
+    };
+
+    for (const [roastLevel, exp] of Object.entries(expected) as [RoastLevel, typeof expected.dark][]) {
+      const p = getRoastRatioProfile(makeBean({ roastLevel, isDecaf: false, blendNote: '100% Arabica' }));
+      assert.equal(p.safeMin, exp.safeMin, `${roastLevel}.safeMin`);
+      assert.equal(p.safeMax, exp.safeMax, `${roastLevel}.safeMax`);
+      assert.equal(p.maxSafeRatio, exp.maxSafeRatio, `${roastLevel}.maxSafeRatio`);
+      assert.equal(p.riskRatio, exp.riskRatio, `${roastLevel}.riskRatio`);
+      assert.equal(p.defaultStepR, exp.defaultStepR, `${roastLevel}.defaultStepR`);
+      assert.equal(p.minExtendRatio, exp.minExtendRatio, `${roastLevel}.minExtendRatio`);
+      assert.equal(p.unmilkedMaxSafeRatio, exp.maxSafeRatio, `${roastLevel}.unmilkedMaxSafeRatio`);
+    }
+  });
+
+  it('applies Robusta, Decaf, Milk modifiers in order with 1.95 floor and safeMin < safeMax invariant', () => {
+    // Robusta reduces medium/omni/light by -0.15, leaves dark/medium-dark unchanged, ignores "0% Robusta"
+    const medRobusta = getRoastRatioProfile(makeBean({ roastLevel: 'medium', blendNote: '80/20 Robusta' }));
+    assert.equal(medRobusta.maxSafeRatio, 2.35);
+    assert.equal(medRobusta.safeMax, 2.3);
+    assert.equal(medRobusta.riskRatio, 2.4);
+
+    const medZeroRobusta = getRoastRatioProfile(makeBean({ roastLevel: 'medium', blendNote: '100% Arabica, 0% Robusta' }));
+    assert.equal(medZeroRobusta.maxSafeRatio, 2.5);
+    assert.equal(medZeroRobusta.safeMax, 2.45);
+
+    const darkRobusta = getRoastRatioProfile(makeBean({ roastLevel: 'dark', blendNote: '70/30 Robusta' }));
+    assert.equal(darkRobusta.maxSafeRatio, 2.15);
+
+    const medDarkRobusta = getRoastRatioProfile(makeBean({ roastLevel: 'medium-dark', blendNote: '80/20 Robusta' }));
+    assert.equal(medDarkRobusta.maxSafeRatio, 2.35);
+
+    const omniRobusta = getRoastRatioProfile(makeBean({ roastLevel: 'omni', blendNote: '90/10 Robusta' }));
+    assert.equal(omniRobusta.maxSafeRatio, 2.45);
+
+    const lightRobusta = getRoastRatioProfile(makeBean({ roastLevel: 'light', blendNote: '90/10 Robusta' }));
+    assert.equal(lightRobusta.maxSafeRatio, 2.85);
+
+    // Decaf modifier (-0.15)
+    const medDarkDecaf = getRoastRatioProfile(makeBean({ roastLevel: 'medium-dark', isDecaf: true, blendNote: '100% Arabica' }));
+    assert.equal(medDarkDecaf.maxSafeRatio, 2.2);
+    assert.equal(medDarkDecaf.safeMax, 2.2);
+    assert.equal(medDarkDecaf.riskRatio, 2.25);
+
+    // Dark + Decaf + Milk hits 1.95 floor cleanly without inverting safeMin/safeMax
+    const darkDecafMilk = getRoastRatioProfile(
+      makeBean({ roastLevel: 'dark', isDecaf: true, blendNote: '70/30 Robusta' }),
+      { withMilk: true },
+    );
+    assert.equal(darkDecafMilk.maxSafeRatio, 2.0);
+    assert.equal(darkDecafMilk.safeMax, 1.95);
+    assert.equal(darkDecafMilk.riskRatio, 2.0);
+    assert.equal(darkDecafMilk.unmilkedMaxSafeRatio, 2.0);
+    assert.ok(darkDecafMilk.safeMin < darkDecafMilk.safeMax);
+    assert.ok(darkDecafMilk.safeMax - darkDecafMilk.safeMin >= 0.25 - EPS);
+
+    // Milk on light caps maxSafeRatio/safeMax at 2.10, preserves unmilkedMaxSafeRatio, clamps safeMin <= 1.85
+    const lightMilk = getRoastRatioProfile(makeBean({ roastLevel: 'light', blendNote: '100% Arabica' }), { withMilk: true });
+    assert.equal(lightMilk.maxSafeRatio, 2.1);
+    assert.equal(lightMilk.safeMax, 2.1);
+    assert.equal(lightMilk.unmilkedMaxSafeRatio, 3.0);
+    assert.equal(lightMilk.safeMin, 1.85);
+    assert.ok(lightMilk.minExtendRatio <= lightMilk.maxSafeRatio);
+
+    // Sweep all 40 combinations
+    const roasts: RoastLevel[] = ['dark', 'medium-dark', 'medium', 'omni', 'light'];
+    for (const roastLevel of roasts) {
+      for (const isDecaf of [false, true]) {
+        for (const blendNote of ['100% Arabica', '80/20 Robusta']) {
+          for (const withMilk of [false, true]) {
+            const p = getRoastRatioProfile(makeBean({ roastLevel, isDecaf, blendNote }), { withMilk });
+            assert.ok(p.maxSafeRatio >= 1.95 - EPS);
+            assert.ok(p.safeMin < p.safeMax - EPS);
+            assert.ok(p.safeMax <= p.maxSafeRatio + EPS);
+            assert.ok(p.maxSafeRatio <= p.riskRatio + EPS);
+            assert.ok(p.minExtendRatio <= p.maxSafeRatio + EPS);
+            assert.ok(p.safeMax - p.safeMin >= 0.15 - EPS);
+          }
+        }
+      }
+    }
+  });
+});
+
+describe('getShotRoastAgeDays', () => {
+  it('computes exact UTC calendar day differences across day boundaries', () => {
+    const bean = makeBean({ dateType: 'roast', roastOrMhdDate: '2026-12-01' });
+    assert.equal(getShotRoastAgeDays(bean, '2026-12-01T00:00:00.000Z'), 0);
+    assert.equal(getShotRoastAgeDays(bean, '2026-12-01T23:59:59.999Z'), 0);
+    assert.equal(getShotRoastAgeDays(bean, '2026-12-02T00:00:00.000Z'), 1);
+    assert.equal(getShotRoastAgeDays(bean, '2026-12-07T23:59:59.999Z'), 6);
+    assert.equal(getShotRoastAgeDays(bean, '2026-12-08T00:00:00.000Z'), 7);
+    // Non-UTC timezone offset resolving to next UTC day
+    assert.equal(getShotRoastAgeDays(bean, '2026-12-07T23:30:00-02:00'), 7); // 2026-12-08T01:30Z
+    // Non-UTC timezone offset resolving to previous UTC day
+    assert.equal(getShotRoastAgeDays(bean, '2026-12-08T00:30:00+02:00'), 6); // 2026-12-07T22:30Z
+  });
+
+  it('returns null for mhd dates, missing bean, future dates, or invalid dates', () => {
+    const mhdBean = makeBean({ dateType: 'mhd', roastOrMhdDate: '2026-12-01' });
+    assert.equal(getShotRoastAgeDays(mhdBean, '2026-12-05T10:00:00.000Z'), null);
+    assert.equal(getShotRoastAgeDays(undefined, '2026-12-05T10:00:00.000Z'), null);
+
+    const roastBean = makeBean({ dateType: 'roast', roastOrMhdDate: '2026-12-10' });
+    assert.equal(getShotRoastAgeDays(roastBean, '2026-12-09T23:59:59.999Z'), null);
+
+    const badDate1 = makeBean({ dateType: 'roast', roastOrMhdDate: '2026-02-30' });
+    assert.equal(getShotRoastAgeDays(badDate1, '2026-03-05T10:00:00.000Z'), null);
+
+    const badDate2 = makeBean({ dateType: 'roast', roastOrMhdDate: '01-12-2026' });
+    assert.equal(getShotRoastAgeDays(badDate2, '2026-12-05T10:00:00.000Z'), null);
+
+    const emptyDate = makeBean({ dateType: 'roast', roastOrMhdDate: '' });
+    assert.equal(getShotRoastAgeDays(emptyDate, '2026-12-05T10:00:00.000Z'), null);
+
+    assert.equal(getShotRoastAgeDays(roastBean, 'not-a-timestamp'), null);
+  });
+});
+
+describe('forFriend caffeine exclusion', () => {
+  it('excludes forFriend shots from computeCaffeineSnapshot and compute16WeekHeatmap', () => {
+    const bean = makeBean({ roastLevel: 'medium', isDecaf: false, blendNote: '100% Arabica' });
+    const nowMs = new Date('2026-12-14T11:00:00.000Z').getTime();
+    const personalShot = makeShot({
+      id: 'personal-1',
+      timestamp: '2026-12-14T09:00:00.000Z',
+      doseG: 18,
+    });
+    const friendShot = makeShot({
+      id: 'friend-1',
+      timestamp: '2026-12-14T10:30:00.000Z',
+      doseG: 18,
+      forFriend: true,
+    });
+
+    const personalOnly = computeCaffeineSnapshot([personalShot], [bean], nowMs);
+    const withFriend = computeCaffeineSnapshot([personalShot, friendShot], [bean], nowMs);
+    assert.equal(withFriend.currentMg, personalOnly.currentMg);
+    assert.equal(withFriend.todayTotalMg, personalOnly.todayTotalMg);
+    assert.equal(withFriend.todayShotsCount, 1);
+
+    const friendOnly = computeCaffeineSnapshot([friendShot], [bean], nowMs);
+    assert.equal(friendOnly.currentMg, 0);
+    assert.equal(friendOnly.todayTotalMg, 0);
+    assert.equal(friendOnly.todayShotsCount, 0);
+    assert.equal(friendOnly.status, 'clear');
+
+    const heatmap = compute16WeekHeatmap([personalShot, friendShot], [bean], nowMs);
+    const heatmapPersonalOnly = compute16WeekHeatmap([personalShot], [bean], nowMs);
+    assert.equal(heatmap.todayMg, heatmapPersonalOnly.todayMg);
+    assert.equal(heatmap.peakDayMg, heatmapPersonalOnly.peakDayMg);
   });
 });

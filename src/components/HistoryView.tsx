@@ -9,6 +9,7 @@ import {
   Star,
   Timer,
   Trash2,
+  Users,
   Wrench,
 } from 'lucide-react';
 import { ESPRESSO_MACHINES, GRINDERS } from '../data/equipmentCatalog';
@@ -145,6 +146,15 @@ export function HistoryView({
                               style={{ backgroundColor: 'var(--info-soft)', color: 'var(--info)' }}
                             >
                               Decaf
+                            </span>
+                          )}
+                          {shot.forFriend && (
+                            <span
+                              className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold"
+                              style={{ backgroundColor: 'var(--surface-2)', color: 'var(--text-muted)' }}
+                            >
+                              <Users className="w-2.5 h-2.5" />
+                              {t.history.forFriend}
                             </span>
                           )}
                         </>
